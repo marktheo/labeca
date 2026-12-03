@@ -1,0 +1,311 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte IV.a}\\[2pt]
+\large Projeto de um controlador do tipo P}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{Projeto de um controlador do tipo P:} Calcule o parâmetro $K_p$ para que o erro em
+regime permanente/estacionário seja igual a 5\% da amplitude do degrau de entrada. Apresente o
+tempo de subida esperado. Compare o erro do sistema controlado em malha fechada com o erro do
+sistema não controlado em malha aberta.
+\end{quote}
+
+Condições da Parte IV que também valem aqui:
+\begin{itemize}
+  \item planta (motor + gerador-tacômetro):
+  \begin{equation}
+    G(s) = \frac{K}{Ts+1},\qquad K = \SI{1.55}{V/V},\quad T = \SI{0.105}{s};
+    \label{eq:G}
+  \end{equation}
+  \item referência: degrau de \SI{2}{V} para \SI{3}{V};
+  \item distúrbio (frenamento do motor): degrau de amplitude $0{,}5$, aplicado \SI{3}{s} após a
+        mudança da referência;
+  \item a ação de controle é um PWM de \SI{20}{V} e não pode passar desse valor. Se passar, é
+        preciso pôr um saturador na malha.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Malha de controle}
+
+Com o controlador proporcional $C(s)=K_p$, a malha fica como na Figura~\ref{fig:malha}. O
+distúrbio $D(s)$ entra somado à ação de controle na entrada da planta, como na Figura~2 do
+enunciado. O saturador limita $u(t)$ ao intervalo $[0,\,20]\,\si{V}$. O limite inferior é
+zero porque o PWM só aciona o motor no sentido direto (pino \texttt{L\_PWM} aterrado).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth, node distance=1.1cm,
+  blk/.style={draw, minimum height=0.9cm, minimum width=1.1cm, thick},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=0.55cm, thick}]
+  \node (r) {$R(s)$};
+  \node[sum, right=0.9cm of r] (s1) {};
+  \node[blk, right=0.9cm of s1] (kp) {$K_p$};
+  \node[blk, right=0.8cm of kp] (sat) {\begin{tikzpicture}[scale=0.25]
+      \draw[thin] (-1.2,0)--(1.2,0); \draw[thin] (0,-1)--(0,1);
+      \draw[thick] (-1.2,-0.0)--(0,0)--(0.8,0.8)--(1.2,0.8);\end{tikzpicture}};
+  \node[sum, right=1.1cm of sat] (s2) {};
+  \node[blk, right=0.9cm of s2] (g) {$\dfrac{K}{Ts+1}$};
+  \node[right=1.3cm of g] (y) {$Y(s)$};
+  \node[above=0.8cm of s2] (d) {$D(s)$};
+  \draw[->] (r) -- node[pos=0.85, above] {\small $+$} (s1);
+  \draw[->] (s1) -- node[above] {$E$} (kp);
+  \draw[->] (kp) -- (sat);
+  \draw[->] (sat) -- node[above] {$U$} node[pos=0.85, below] {\small $+$} (s2);
+  \draw[->] (d) -- node[pos=0.85, right] {\small $+$} (s2);
+  \draw[->] (s2) -- (g);
+  \draw[->] (g) -- coordinate (yy) (y);
+  \draw[->] (yy) -- ++(0,-1.3) -| node[pos=0.95, left] {\small $-$} (s1);
+\end{tikzpicture}
+\caption{Malha fechada com controlador P, saturador e distúrbio de entrada.}
+\label{fig:malha}
+\end{figure}
+
+Ignorando a saturação (verificamos na Seção~\ref{sec:esforco} que ela não atua), a saída é
+\begin{equation}
+  Y(s) = \underbrace{\frac{K_pK}{Ts+1+K_pK}}_{T_r(s)}\,R(s)
+       + \underbrace{\frac{K}{Ts+1+K_pK}}_{T_d(s)}\,D(s).
+  \label{eq:Y}
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{Cálculo de $K_p$}
+
+O erro é $E(s) = R(s) - Y(s)$. Com $D=0$:
+\begin{equation}
+  E(s) = \frac{1}{1+K_pG(s)}\,R(s) = \frac{Ts+1}{Ts+1+K_pK}\,R(s).
+\end{equation}
+Para um degrau de amplitude $A$, $R(s)=A/s$, e o Teorema do Valor Final dá
+\begin{equation}
+  e_{ss} = \lim_{s\to 0} sE(s) = \frac{A}{1+K_pK} = \frac{A}{1+K_{pos}},
+  \qquad K_{pos} = \lim_{s\to0}K_pG(s) = K_pK .
+\end{equation}
+A planta é de tipo~0 (sem polo na origem), então o controle P sempre deixa um erro residual
+finito. Impondo $e_{ss} = 0{,}05\,A$:
+\begin{equation}
+  \frac{1}{1+K_pK} = 0{,}05 \;\Rightarrow\; 1+K_pK = 20
+  \;\Rightarrow\; K_p = \frac{19}{K} = \frac{19}{1{,}55}
+  \;\Rightarrow\; \boxed{K_p \approx 12{,}258}
+\end{equation}
+
+\paragraph{Sobre a referência de 2\,V para 3\,V.} O sistema é linear, então o erro é 5\,\% de
+qualquer degrau. Partindo do equilíbrio em $r=\SI{2}{V}$, temos $y = 0{,}95\cdot 2 = \SI{1.90}{V}$.
+Depois do degrau, $y = 0{,}95\cdot 3 = \SI{2.85}{V}$. O erro final, $\SI{0.15}{V}$, é 5\,\% de
+\SI{3}{V}, e o erro sobre o incremento é $1 - 0{,}95 = \SI{0.05}{V}$, ou 5\,\% do degrau de \SI{1}{V}.
+
+% ---------------------------------------------------------------------
+\section{Resposta em malha fechada e tempo de subida}
+
+Substituindo $K_p$ em $T_r(s)$:
+\begin{equation}
+  T_r(s) = \frac{K_pK}{Ts+1+K_pK}
+         = \frac{\dfrac{K_pK}{1+K_pK}}{\dfrac{T}{1+K_pK}\,s+1}
+         = \frac{0{,}95}{\tau_{mf}\,s+1},
+  \qquad \tau_{mf} = \frac{T}{20} = \SI{5.25}{ms}.
+\end{equation}
+O sistema continua de primeira ordem, com polo em
+\begin{equation}
+  p_{mf} = -\frac{1+K_pK}{T} = -\frac{20}{0{,}105} \approx \SI{-190.48}{rad/s},
+\end{equation}
+20 vezes mais distante da origem que o polo de malha aberta ($-1/T = \SI{-9.52}{rad/s}$).
+
+Para um degrau de amplitude $A$ a partir do equilíbrio, a resposta é
+$y(t) = y_0 + 0{,}95A\left(1-e^{-t/\tau_{mf}}\right)$. Os instantes em que ela atinge 10\,\% e
+90\,\% do valor final são $t_{10} = \tau_{mf}\ln(1/0{,}9)$ e $t_{90} = \tau_{mf}\ln(1/0{,}1)$. Assim,
+\begin{equation}
+  t_r = t_{90}-t_{10} = \tau_{mf}\ln 9 \approx 2{,}197\,\tau_{mf}
+  \;\Rightarrow\; \boxed{t_r \approx \SI{11.5}{ms}}
+\end{equation}
+e o tempo de acomodação pelo critério de 2\,\% é
+\begin{equation}
+  t_s = \tau_{mf}\ln 50 \approx 3{,}91\,\tau_{mf} \approx \SI{20.5}{ms}
+  \quad(\approx 4\tau_{mf} = \SI{21}{ms}).
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{Comparação com o sistema não controlado}
+
+Para comparar, consideramos dois casos sem controlador:
+\begin{itemize}
+  \item \textbf{Malha aberta}: a referência é aplicada direto na planta ($u=r$). Em regime,
+        $y = K r = 1{,}55\,r$ e o erro é $e = r - y = (1-K)\,r = -0{,}55\,r$. A saída fica
+        \textbf{55\,\% acima} da referência (o ganho da planta é maior que 1). Sem realimentação,
+        nada corrige esse erro, nem o efeito do distúrbio.
+  \item \textbf{Malha fechada sem controlador} ($K_p=1$): $e_{ss} = 1/(1+K) = 39{,}2\,\%$.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Comparação entre o sistema não controlado e o controlado (P).}
+\label{tab:comp}
+\begin{tabular}{lccc}
+\toprule
+ & \textbf{MA sem controle} & \textbf{MF sem controle} & \textbf{MF com P} \\
+\midrule
+Polo [rad/s]                 & $-9{,}52$  & $-24{,}29$ & $-190{,}48$ \\
+Constante de tempo           & \SI{105}{ms} & \SI{41.2}{ms} & \SI{5.25}{ms} \\
+Ganho DC                     & $1{,}55$   & $0{,}608$  & $0{,}95$ \\
+Erro em regime ($e/A$)       & $-55\,\%$  & $+39{,}2\,\%$ & $+5\,\%$ \\
+Tempo de subida (10--90\,\%) & \SI{230.7}{ms} & \SI{90.5}{ms} & \SI{11.5}{ms} \\
+Tempo de acomodação (2\,\%)  & \SI{410.8}{ms} & \SI{161.1}{ms} & \SI{20.5}{ms} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Comparado à malha aberta, o controlador P reduz o erro em módulo de 55\,\% para 5\,\%, 11 vezes
+menor. Ele também deixa a resposta $1+K_pK = 20$ vezes mais rápida. A Figura~\ref{fig:comp}
+mostra as três respostas ao degrau de 2\,V para 3\,V, partindo do equilíbrio.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{fig3_comparacao.png}
+\caption{Resposta ao degrau de referência 2\,V$\to$3\,V: malha aberta, malha fechada sem
+controlador e malha fechada com P.}
+\label{fig:comp}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Esforço de controle e saturação}
+\label{sec:esforco}
+
+Antes do degrau, o sistema está em equilíbrio com $y_0 = 1{,}90$\,V. No instante do degrau, a
+saída ainda não mudou, então o erro é máximo:
+\begin{equation}
+  u_{\max} = K_p\,(r_1 - y_0) = 12{,}258\,(3 - 1{,}90) \approx \SI{13.48}{V} < \SI{20}{V}.
+\end{equation}
+Em seguida, $u$ decai exponencialmente, com a mesma constante $\tau_{mf}$, até o valor de regime
+$u = K_p\cdot 0{,}15 = \SI{1.84}{V}$. O limite de \SI{20}{V} é respeitado. Mesmo assim,
+mantivemos o saturador $[0,20]$\,V na simulação, como pede o enunciado, para representar o
+sistema real. Ele não chega a atuar.
+
+\paragraph{Observação.} Se a simulação começasse do repouso ($y(0)=0$) com $r(0)=2$\,V, teríamos
+$u(0) = 2K_p = 24{,}5$\,V e o saturador atuaria por alguns milissegundos durante a partida do
+motor. Por isso, a simulação começa em equilíbrio, com $y_0 = 1{,}9$\,V.
+
+% ---------------------------------------------------------------------
+\section{Efeito do distúrbio}
+
+Pela Eq.~\eqref{eq:Y}, um degrau de distúrbio $d$ desloca a saída em regime de
+\begin{equation}
+  \Delta y_{ss} = T_d(0)\,d = \frac{K}{1+K_pK}\,d = \frac{1{,}55}{20}\,d = 0{,}0775\,d .
+\end{equation}
+O frenamento reduz a velocidade, então $d = -0{,}5$ e
+$\Delta y_{ss} = \SI{-0.0388}{V}$. A saída final fica em
+$y = 2{,}85 - 0{,}0388 = \SI{2.811}{V}$, e o erro total sobe para $\SI{0.189}{V}$ (6,3\,\% de
+\SI{3}{V}). Para comparar: em malha aberta, o mesmo distúrbio causaria $\Delta y = K d =
+\SI{-0.775}{V}$. A realimentação com P reduz esse efeito em 20 vezes, mas não o elimina, porque
+não há ação integral. A ação de controle sobe para $u = K_p(3-2{,}811) = \SI{2.31}{V}$.
+
+% ---------------------------------------------------------------------
+\section{Simulação}
+
+A malha da Figura~\ref{fig:malha} foi simulada no Scilab, integrando com \texttt{ode} a equação
+não linear
+$\dot y = \big[-y + K\big(\mathrm{sat}(K_p(r-y)) + d\big)\big]/T$, em trechos, entre as
+descontinuidades de $r$ e $d$. A mesma malha foi montada no Xcos (\texttt{IV\_a\_controlador\_P.zcos}),
+e os resultados coincidem. Cenário: degrau de referência em $t=\SI{1}{s}$, distúrbio em
+$t=\SI{4}{s}$, simulação até \SI{6}{s}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{fig1_resposta_P.png}
+\caption{Referência e saída (topo), ação de controle (meio) e distúrbio (base).}
+\label{fig:resp}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{fig2_zoom_subida.png}
+\caption{Detalhe do degrau 2\,V$\to$3\,V, com os níveis de 10\,\% e 90\,\%.}
+\label{fig:zoom}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Valores teóricos e simulados.}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Grandeza} & \textbf{Teórico} & \textbf{Simulado} \\
+\midrule
+$y$ antes do degrau            & \SI{1.900}{V}  & \SI{1.900}{V} \\
+$y$ em regime (sem distúrbio)  & \SI{2.850}{V}  & \SI{2.850}{V} \\
+Erro em regime                 & 5\,\%          & 5,00\,\% \\
+Tempo de subida (10--90\,\%)   & \SI{11.54}{ms} & \SI{11.50}{ms} \\
+Tempo de acomodação (2\,\%)    & \SI{20.54}{ms} & \SI{20.60}{ms} \\
+$u_{\max}$                     & \SI{13.48}{V}  & \SI{13.48}{V} \\
+$y$ final (com distúrbio)      & \SI{2.811}{V}  & \SI{2.811}{V} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As pequenas diferenças nos tempos vêm da resolução de \SI{0.1}{ms} da amostragem da simulação.
+
+% ---------------------------------------------------------------------
+\section{Análise pelo lugar das raízes}
+
+A equação característica é $1 + K_pG(s) = 0$, ou seja, $Ts + 1 + K_pK = 0$. O único polo de malha
+fechada é
+\begin{equation}
+  s = -\frac{1+K_pK}{T}.
+\end{equation}
+Ele parte do polo de malha aberta ($s=-9{,}52$, com $K_p=0$) e caminha pelo eixo real negativo em
+direção a $-\infty$ conforme $K_p$ cresce (Figura~\ref{fig:rl}). Disso resulta:
+\begin{itemize}
+  \item o polo é sempre real e negativo: o sistema é estável para todo $K_p>0$ e a resposta
+        \textbf{nunca oscila} (não há sobressinal);
+  \item quanto maior $K_p$, mais longe da origem fica o polo, menor fica a constante de tempo
+        $\tau_{mf}=1/|p_{mf}|$ e mais rápida é a resposta;
+  \item o erro em regime $1/(1+K_pK)$ diminui com $K_p$, mas só iria a zero com $K_p\to\infty$;
+  \item o custo de aumentar $K_p$ é o esforço de controle: o pico $u_{\max}=K_p\Delta e$ cresce
+        linearmente com $K_p$. Para o degrau de \SI{1.1}{V} de erro inicial, a saturação de
+        \SI{20}{V} seria atingida com $K_p > 18{,}2$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{fig4_lugar_raizes.png}
+\caption{Lugar das raízes de $K_pG(s)$, com o polo de malha aberta ($\times$) e o polo de malha
+fechada com $K_p=12{,}258$ ($\circ$).}
+\label{fig:rl}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item $K_p = 19/1{,}55 \approx 12{,}258$ garante erro em regime de 5\,\% da amplitude do degrau.
+  \item O tempo de subida esperado é $t_r = \tau_{mf}\ln 9 \approx \SI{11.5}{ms}$, contra
+        \SI{230.7}{ms} em malha aberta. A acomodação (2\,\%) ocorre em cerca de \SI{20.5}{ms}.
+  \item O erro cai de $-55\,\%$ (malha aberta, saída acima da referência) para $+5\,\%$.
+  \item A ação de controle máxima é \SI{13.48}{V}, abaixo do limite de \SI{20}{V}, e o saturador
+        não atua.
+  \item O frenamento ($d=-0{,}5$) causa um erro residual adicional de \SI{0.039}{V}. O controle P
+        não o elimina, o que motiva a ação integral do item IV.b.
+\end{itemize}
+
+\end{document}

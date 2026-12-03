@@ -1,0 +1,296 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte IV.c}\\[2pt]
+\large Projeto de um controlador do tipo PD (arquitetura PID-real)}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{Projete um controlador do tipo PD:} Calcule os parâmetros $K_p$ e $T_D$ tal que o tempo
+de subida do sistema sob controle PD seja metade do tempo de subida do sistema controlado
+conforme \textbf{IV.a}.
+\end{quote}
+
+A planta é a mesma dos itens anteriores:
+\begin{equation}
+  G(s) = \frac{K}{Ts+1},\qquad K = \SI{1.55}{V/V},\quad T = \SI{0.105}{s}.
+\end{equation}
+O controlador deve seguir o esquema do PID-real (Figura~1 do enunciado). O cenário de simulação
+também é o mesmo: degrau de 2\,V para 3\,V, frenamento $d=-0{,}5$ três segundos depois e
+saturador de $[0,20]\,\si{V}$.
+
+\paragraph{Requisito numérico.} No IV.a, com $K_p = 12{,}258$, a malha fechada tinha
+$\tau_P = T/(1+K_pK) = \SI{5.25}{ms}$ e $t_r^{P} = \tau_P\ln 9 = \SI{11.54}{ms}$. Portanto:
+\begin{equation}
+  t_r^{PD} = \frac{t_r^{P}}{2} = \SI{5.77}{ms}.
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{O controlador PD-real}
+
+O PD ideal, $K_p(1+T_Ds)$, não é causal e amplifica ruído de alta frequência. No PID-real da
+Figura~1, o ramo derivativo é $T_D$ seguido de uma malha com ganho $N$ e integrador $1/s$ na
+realimentação:
+\begin{equation}
+  \frac{V_D(s)}{K_pE(s)} = T_D\,\frac{N}{1+N/s} = \frac{T_DN\,s}{s+N}.
+\end{equation}
+Trata-se de uma derivada filtrada por um polo em $-N$. Somando o ramo proporcional:
+\begin{equation}
+  C(s) = K_p\left(1+\frac{T_DN\,s}{s+N}\right) = K_p\,\frac{(1+T_DN)\,s+N}{s+N}.
+  \label{eq:C}
+\end{equation}
+O PD-real tem, portanto, um zero em $-N/(1+T_DN)$ e um polo em $-N$. Quando $N\to\infty$, ele
+tende ao PD ideal.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth,
+  blk/.style={draw, minimum height=0.8cm, minimum width=0.9cm, thick},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=0.48cm, thick}]
+  \node (r) at (0,0) {$R$};
+  \node[sum] (s1) at (0.9,0) {};
+  \node[blk] (kp) at (2.1,0) {$K_p$};
+  \node[blk] (td) at (4.0,-1.2) {$T_D$};
+  \node[sum] (sf) at (5.1,-1.2) {};
+  \node[blk] (n) at (6.2,-1.2) {$N$};
+  \node[blk] (in) at (6.2,-2.4) {$\frac{1}{s}$};
+  \node[sum] (s3) at (7.4,0) {};
+  \node[blk] (sat) at (8.5,0) {\begin{tikzpicture}[scale=0.2]
+      \draw[thin] (-1.2,0)--(1.2,0); \draw[thin] (0,-1)--(0,1);
+      \draw[thick] (-1.2,0)--(0,0)--(0.8,0.8)--(1.2,0.8);\end{tikzpicture}};
+  \node[sum] (s2) at (9.7,0) {};
+  \node[blk] (g) at (11.1,0) {$\frac{K}{Ts+1}$};
+  \node (y) at (12.8,0) {$Y$};
+  \node (d) at (9.7,1.1) {$D$};
+  \draw[->] (r) -- node[pos=0.7, above] {\tiny $+$} (s1);
+  \draw[->] (s1) -- node[above] {$E$} (kp);
+  \coordinate (br) at (3.0,0);
+  \draw[->] (kp) -- (s3);
+  \draw[->] (br) |- (td);
+  \draw[->] (td) -- node[pos=0.8, above] {\tiny $+$} (sf);
+  \draw[->] (sf) -- (n);
+  \draw[->] (n.east) -- coordinate[pos=0.45] (bn) (n.east -| s3) -- node[pos=0.8, right] {\tiny $+$} (s3);
+  \draw[->] (bn) |- (in);
+  \draw[->] (in) -| node[pos=0.9, left] {\tiny $-$} (sf);
+  \draw[->] (s3) -- (sat);
+  \draw[->] (sat) -- node[above] {$U$} (s2);
+  \draw[->] (d) -- (s2);
+  \draw[->] (s2) -- (g);
+  \draw[->] (g) -- coordinate (yy) (y);
+  \draw[->] (yy) -- ++(0,-3.1) -| node[pos=0.97, left] {\tiny $-$} (s1);
+\end{tikzpicture}
+\caption{Malha fechada com o PD-real (ramos P e D do PID-real), saturador e distúrbio.}
+\label{fig:malha}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Projeto}
+
+\subsection{Escolha de $K_p$}
+
+O ganho DC de \eqref{eq:C} é $C(0)=K_p$: a ação derivativa não altera o regime permanente. O erro
+ao degrau continua sendo
+\begin{equation}
+  e_{ss} = \frac{1}{1+K_pK}.
+\end{equation}
+Mantemos $\boxed{K_p = 12{,}258}$, o mesmo do IV.a. Assim o erro em regime continua em 5\,\%, e
+a redução do tempo de subida vem apenas do ramo derivativo, o que torna a comparação com o IV.a
+direta.
+
+\subsection{Cancelamento do polo da planta}
+
+Restam dois parâmetros, $T_D$ e $N$, para um único requisito. Usamos o grau de liberdade extra
+para que o zero do PD cancele o polo da planta:
+\begin{equation}
+  \frac{N}{1+T_DN} = \frac{1}{T}\quad\Longleftrightarrow\quad T_D = T-\frac{1}{N}.
+  \label{eq:cancel}
+\end{equation}
+Nesse caso $1+T_DN = NT$, e o ganho de malha se simplifica:
+\begin{equation}
+  C(s)G(s) = K_p\,\frac{NT\,(s+1/T)}{s+N}\cdot\frac{K/T}{s+1/T} = \frac{K_pKN}{s+N}.
+\end{equation}
+A malha fechada, de $r$ para $y$, é de primeira ordem:
+\begin{equation}
+  \frac{Y(s)}{R(s)} = \frac{K_pKN}{s+N(1+K_pK)}
+  = \frac{0{,}95}{\tau_{mf}s+1},\qquad \tau_{mf} = \frac{1}{N(1+K_pK)} = \frac{1}{20N}.
+\end{equation}
+Na prática, o PD troca o polo lento da planta ($-1/T$) pelo polo do filtro derivativo ($-N$). A
+realimentação, então, empurra esse polo para $-20N$. A resposta é exponencial pura, sem
+sobressinal, e o tempo de subida é $t_r = \tau_{mf}\ln 9$.
+
+\subsection{Projeto linear}
+
+Para $t_r^{PD} = t_r^P/2$, basta $\tau_{mf} = \tau_P/2$:
+\begin{equation}
+  \frac{1}{20N} = \frac{1}{2}\cdot\frac{T}{20}
+  \;\Rightarrow\; N = \frac{2}{T} = \SI{19.05}{rad/s},
+  \qquad T_D = T-\frac{1}{N} = \frac{T}{2} = \SI{0.0525}{s}.
+\end{equation}
+Isso resulta em $\tau_{mf}=\SI{2.625}{ms}$, polo de malha fechada em $\SI{-381}{rad/s}$,
+$t_r = \SI{5.77}{ms}$ e $t_s(2\,\%) = \tau_{mf}\ln 50 = \SI{10.3}{ms}$.
+
+\subsection{Esforço de controle e saturação}
+
+A ação de controle em resposta à referência é
+\begin{equation}
+  \frac{U(s)}{R(s)} = \frac{C(s)}{1+C(s)G(s)} = \frac{K_pNT\,(s+1/T)}{s+N(1+K_pK)}.
+\end{equation}
+Pelo Teorema do Valor Inicial, no instante do degrau $u$ salta de $C(\infty)\Delta r = K_pNT\cdot
+\SI{1}{V}$. Partindo de $u(0^-)=K_pe_0 = \SI{1.23}{V}$:
+\begin{equation}
+  u(0^+) = 1{,}23 + 12{,}258\cdot 2 = \SI{25.7}{V} > \SI{20}{V}.
+\end{equation}
+O projeto linear viola o limite do PWM. O saturador $[0,20]\,\si{V}$ é necessário e atua durante
+a primeira fração de milissegundo. Para comparar, o P do IV.a tinha pico de \SI{13.5}{V}. Para
+dobrar a velocidade, o PD precisa de praticamente o dobro do esforço inicial.
+
+\subsection{Recálculo considerando a saturação}
+
+Com o saturador, a simulação do projeto linear dá $t_r = \SI{5.83}{ms}$, cerca de 1\,\% acima do
+requisito. Para que a resposta real fique o mais próxima possível do pedido, recalculamos $N$,
+mantendo o cancelamento \eqref{eq:cancel}. Foi feita uma bisseção sobre a simulação não linear,
+com passo de \SI{1}{\micro s}, até que $t_r = \SI{5.77}{ms}$ \emph{com} saturação:
+\begin{equation}
+  \boxed{N = \SI{19.27}{rad/s}},\qquad \boxed{T_D = T-\frac{1}{N} = \SI{0.0531}{s}},
+  \qquad K_p = 12{,}258 .
+\end{equation}
+O polo linear de malha fechada passa a ficar em $-385{,}4$\,rad/s. O excesso de velocidade
+compensa o atraso causado pela saturação, que dura cerca de \SI{0.9}{ms}, já que o pico não
+saturado seria de \SI{26.0}{V}.
+
+% ---------------------------------------------------------------------
+\section{Efeito do distúrbio}
+
+No caminho do distúrbio, o polo da planta \textbf{não} é cancelado:
+\begin{equation}
+  \frac{Y(s)}{D(s)} = \frac{G}{1+CG} = \frac{(K/T)\,(s+N)}{(s+1/T)\,(s+N(1+K_pK))}.
+\end{equation}
+O desvio em regime é $K/(1+K_pK)\cdot d = \SI{-0.0388}{V}$, igual ao do P, porque o PD não tem
+ação integral. Por frações parciais, para $d = -0{,}5$:
+\begin{equation}
+  \Delta y(t) = -0{,}0388 + 0{,}0201\,e^{-t/T} + 0{,}0187\,e^{-385t}\quad[\si{V}].
+\end{equation}
+Cerca de metade do desvio surge quase instantaneamente. A outra metade se estabelece com a
+constante de tempo \emph{da própria planta}, $T=\SI{105}{ms}$, e leva cerca de \SI{0.4}{s}. No P
+do IV.a, o desvio todo se estabelecia em cerca de \SI{20}{ms} (Figura~\ref{fig:dist}).
+
+Essa é uma propriedade geral do cancelamento polo-zero: o polo cancelado some da resposta à
+referência, mas continua presente na resposta a perturbações na entrada da planta. Além disso, o
+cancelamento depende de se conhecer $T$ com exatidão. Se o $T$ real for diferente, sobra um
+par polo-zero próximo (dipolo), que gera uma ``cauda'' lenta e de pequena amplitude na resposta ao
+degrau.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig3_disturbio.png}
+\caption{Desvio da saída causado pelo frenamento: P (IV.a) contra PD-real.}
+\label{fig:dist}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Simulação}
+
+A malha da Figura~\ref{fig:malha} foi simulada no Scilab com \texttt{ode}. Os estados são $y$ e
+o integrador do ramo D, $x_D$. A simulação começa no equilíbrio com $r=\SI{2}{V}$:
+$y_0 = \SI{1.9}{V}$ e $x_{D0} = T_DK_p(r_0-y_0)$, valor que anula a saída do ramo D.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig1_resposta_PD.png}
+\caption{Referência e saída (topo), ação de controle saturada (meio) e distúrbio (base).}
+\label{fig:resp}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig2_comparacao_degrau.png}
+\caption{Degrau 2\,V$\to$3\,V: P do IV.a, PD com $N=2/T$ (sem e com saturador) e PD final
+($N=19{,}27$, com saturador). Embaixo, as ações de controle correspondentes.}
+\label{fig:comp}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Comparação entre o P (IV.a) e o PD-real.}
+\begin{tabular}{lccc}
+\toprule
+ & \textbf{P (IV.a)} & \textbf{PD, $N=2/T$} & \textbf{PD final} \\
+\midrule
+$T_D$ [s]                        & --       & 0,0525 & 0,0531 \\
+$N$ [rad/s]                      & --       & 19,05  & 19,27 \\
+Polo de MF ($r\to y$) [rad/s]    & $-190{,}5$ & $-381{,}0$ & $-385{,}4$ \\
+$t_r$ sem saturador [ms]         & 11,54    & 5,77   & 5,70 \\
+$t_r$ com saturador [ms]         & 11,54    & 5,83   & \textbf{5,77} \\
+$t_s$ (2\,\%) com saturador [ms] & 20,5     & 10,5   & 10,4 \\
+Erro em regime                   & 5\,\%    & 5\,\%  & 5\,\% \\
+$u$ no degrau, sem saturar [V]   & 13,5     & 25,7   & 26,0 \\
+$y$ final com distúrbio [V]      & 2,811    & 2,811  & 2,811 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Análise pelo lugar das raízes}
+
+Com $T_D$ e $N$ fixos, o ganho de malha é
+$K_p\,K\,\frac{(1+T_DN)s+N}{(s+N)(Ts+1)}$. Ele tem polos em $-1/T$ e $-N$ e um zero exatamente
+sobre $-1/T$ (Figura~\ref{fig:rl}). O lugar das raízes se resume a:
+\begin{itemize}
+  \item o polo em $-1/T=-9{,}52$ fica parado sobre o zero para qualquer $K_p$. Ele é um polo de
+        malha fechada, mas não aparece na resposta à referência porque é cancelado;
+  \item o polo do filtro parte de $-N = -19{,}3$ e caminha pelo eixo real até $-\infty$,
+        passando por $-N(1+K_pK) = -385$ no $K_p$ projetado.
+\end{itemize}
+Como todos os polos são reais e negativos para qualquer $K_p$, a resposta nunca oscila. Aumentar
+$K_p$ ou $N$ torna a resposta mais rápida, mas exige uma ação de controle inicial maior
+($u(0^+)\propto K_pNT$). O limite prático é o saturador de \SI{20}{V}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig4_lugar_raizes.png}
+\caption{Lugar das raízes do PD-real, com $T_D$ e $N$ fixos: polos de malha aberta ($\times$) e
+polos de malha fechada para $K_p = 12{,}258$ ($\circ$).}
+\label{fig:rl}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item Com $K_p = 12{,}258$, o mesmo do IV.a, e o zero do PD cancelando o polo da planta
+        ($T_D = T-1/N$), a malha fechada vira de primeira ordem, com polo em $-N(1+K_pK)$.
+  \item O projeto linear dá $N = 2/T$ e $T_D = T/2 = \SI{0.0525}{s}$, com $t_r=\SI{5.77}{ms}$,
+        metade dos \SI{11.54}{ms} do IV.a.
+  \item A ação de controle inicial chega a \SI{25.7}{V}, acima do limite, então o saturador atua.
+        Recalculando com a saturação, o projeto final é $N=\SI{19.27}{rad/s}$ e
+        $T_D=\SI{0.0531}{s}$, que garante $t_r = \SI{5.77}{ms}$ na malha real.
+  \item O erro em regime (5\,\%) e o desvio causado pelo distúrbio (\SI{-0.039}{V}) são iguais aos
+        do P. Porém, por causa do cancelamento, o distúrbio é absorvido mais lentamente, com a
+        constante de tempo da planta.
+\end{itemize}
+
+\end{document}

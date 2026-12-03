@@ -1,0 +1,369 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte IV.d}\\[2pt]
+\large Projeto de um controlador do tipo PID (arquitetura PID-real)}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{Projete um controlador do tipo PID:} Calcule os parâmetros $K_p$, $T_I$ e $T_D$ para que o
+sistema controlado possua tempo de acomodação igual a \SI{0.05}{s}. Escolha o percentual de
+overshooting para ser 5\,\%, 7\,\% ou 10\,\%.
+\end{quote}
+
+A planta é a mesma dos itens anteriores:
+\begin{equation}
+  G(s) = \frac{K}{Ts+1},\qquad K = \SI{1.55}{V/V},\quad T = \SI{0.105}{s}.
+\end{equation}
+O cenário de simulação também é o mesmo: degrau de 2\,V para 3\,V, frenamento $d=-0{,}5$ três
+segundos depois e saturador de $[0,20]\,\si{V}$. O tempo de acomodação usa o critério de 2\,\%.
+
+\paragraph{Escolha do sobressinal: $M_p = 10\,\%$.} A Seção~\ref{sec:comp} mostra que, com as
+mesmas regras de projeto, as opções de 5\,\% e 7\,\% exigiriam picos de \SI{25.9}{V} e
+\SI{23.6}{V} na ação de controle. Apenas $M_p=10\,\%$ cumpre o requisito sem que o saturador
+precise atuar.
+
+% ---------------------------------------------------------------------
+\section{O controlador PID-real}
+
+Na Figura~1 do enunciado, o erro passa por $K_p$ e se divide em três ramos: o proporcional, o
+integral $1/(T_Is)$ e o derivativo filtrado. Este último é formado por $T_D$ seguido de uma malha
+com ganho $N$ e integrador na realimentação, o que dá $T_DNs/(s+N)$. Assim:
+\begin{equation}
+  C(s) = K_p\left(1+\frac{1}{T_Is}+\frac{T_DN\,s}{s+N}\right)
+       = \frac{K_p}{T_I}\cdot\frac{T_I(1+T_DN)\,s^2 + (T_IN+1)\,s + N}{s\,(s+N)}.
+  \label{eq:C}
+\end{equation}
+O PID-real tem polos em $0$ e $-N$ e \textbf{dois zeros}, raízes de
+$Q(s) = T_I(1+T_DN)s^2+(T_IN+1)s+N$.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth,
+  blk/.style={draw, minimum height=0.8cm, minimum width=0.9cm, thick},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=0.48cm, thick}]
+  \node (r) at (0,0) {$R$};
+  \node[sum] (s1) at (0.9,0) {};
+  \node[blk] (kp) at (2.1,0) {$K_p$};
+  \node[blk] (ti) at (5.1,1.3) {$\frac{1}{T_Is}$};
+  \node[blk] (td) at (4.0,-1.2) {$T_D$};
+  \node[sum] (sf) at (5.1,-1.2) {};
+  \node[blk] (n) at (6.2,-1.2) {$N$};
+  \node[blk] (in) at (6.2,-2.4) {$\frac{1}{s}$};
+  \node[sum] (s3) at (7.4,0) {};
+  \node[blk] (sat) at (8.5,0) {\begin{tikzpicture}[scale=0.2]
+      \draw[thin] (-1.2,0)--(1.2,0); \draw[thin] (0,-1)--(0,1);
+      \draw[thick] (-1.2,0)--(0,0)--(0.8,0.8)--(1.2,0.8);\end{tikzpicture}};
+  \node[sum] (s2) at (9.7,0) {};
+  \node[blk] (g) at (11.1,0) {$\frac{K}{Ts+1}$};
+  \node (y) at (12.8,0) {$Y$};
+  \node (d) at (9.7,1.1) {$D$};
+  \draw[->] (r) -- node[pos=0.7, above] {\tiny $+$} (s1);
+  \draw[->] (s1) -- node[above] {$E$} (kp);
+  \coordinate (br) at (3.0,0);
+  \draw[->] (kp) -- node[pos=0.85, above] {\tiny $+$} (s3);
+  \draw[->] (br) |- (ti);
+  \draw[->] (ti) -| node[pos=0.9, right] {\tiny $+$} (s3);
+  \draw[->] (br) |- (td);
+  \draw[->] (td) -- node[pos=0.8, above] {\tiny $+$} (sf);
+  \draw[->] (sf) -- (n);
+  \draw[->] (n.east) -- coordinate[pos=0.45] (bn) (n.east -| s3) -- node[pos=0.8, right] {\tiny $+$} (s3);
+  \draw[->] (bn) |- (in);
+  \draw[->] (in) -| node[pos=0.9, left] {\tiny $-$} (sf);
+  \draw[->] (s3) -- (sat);
+  \draw[->] (sat) -- node[above] {$U$} (s2);
+  \draw[->] (d) -- (s2);
+  \draw[->] (s2) -- (g);
+  \draw[->] (g) -- coordinate (yy) (y);
+  \draw[->] (yy) -- ++(0,-3.1) -| node[pos=0.97, left] {\tiny $-$} (s1);
+\end{tikzpicture}
+\caption{Malha fechada com o PID-real (Figura~1 do enunciado), saturador e distúrbio.}
+\label{fig:malha}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Projeto}
+
+\subsection{Especificações e polos dominantes}
+
+Pelas fórmulas clássicas de segunda ordem:
+\begin{gather}
+  \zeta = \frac{-\ln M_p}{\sqrt{\pi^2+\ln^2 M_p}} = 0{,}5912,\qquad
+  \sigma = \zeta\omega_n = \frac{4}{t_s} = \SI{80}{s^{-1}},\\
+  \omega_n = \frac{\sigma}{\zeta} = \SI{135.33}{rad/s},\qquad
+  \omega_d = \omega_n\sqrt{1-\zeta^2} = \SI{109.15}{rad/s}.
+\end{gather}
+Os polos dominantes desejados são, portanto, $s_{1,2} = -80 \pm j109{,}15$.
+
+\subsection{Alocação de polos}
+
+Com \eqref{eq:C} e $G(s)$, o polinômio característico da malha fechada é de terceira ordem:
+\begin{equation}
+  \Delta(s) = s^3
+  + \Bigl[N+\tfrac{1}{T}+\tfrac{KK_p(1+T_DN)}{T}\Bigr]s^2
+  + \Bigl[\tfrac{N}{T}+\tfrac{KK_p}{T}\bigl(N+\tfrac{1}{T_I}\bigr)\Bigr]s
+  + \frac{KK_pN}{T\,T_I}.
+  \label{eq:delta}
+\end{equation}
+Impomos $\Delta(s) = (s^2+2\sigma s+\omega_n^2)(s+p) = s^3+a_2s^2+a_1s+a_0$. O terceiro polo é
+posto em $p = 5\sigma$, para que seja não dominante. Assim:
+\begin{equation}
+  a_2 = 2\sigma+p,\qquad a_1 = \omega_n^2+2\sigma p,\qquad a_0 = \omega_n^2\,p.
+\end{equation}
+São três equações para quatro incógnitas. Fixado $N$, a solução é explícita:
+\begin{equation}
+  K_p = \frac{T}{KN}\Bigl(a_1-\frac{N}{T}-\frac{a_0}{N}\Bigr),\qquad
+  T_I = \frac{KK_pN}{T\,a_0},\qquad
+  T_D = \frac{1}{N}\Bigl[\frac{T\,(a_2-N-1/T)}{KK_p}-1\Bigr].
+  \label{eq:aloca}
+\end{equation}
+\paragraph{Escolha de $N$.} Para os polos acima, $K_p>0$ e $T_D\ge 0$ só valem se
+$\SI{90}{rad/s}\lesssim N\lesssim\SI{400}{rad/s}$:
+\begin{itemize}
+  \item com $N$ muito pequeno, $K_p$ fica negativo;
+  \item com $N$ muito grande, $T_D$ fica negativo, porque o próprio polo do filtro já soma
+        $N$ ao coeficiente $a_2$ de \eqref{eq:delta}, e não sobra espaço para o termo
+        $KK_p(1+T_DN)/T$ com $T_D\ge 0$.
+\end{itemize}
+Adotamos $\boxed{N=\SI{200}{rad/s}}$, perto do meio da faixa, igual a $2{,}5\sigma$.
+
+\subsection{Projeto nominal e verificação}
+
+Com \eqref{eq:aloca}, obtemos $K_p = 14{,}829$, $T_I = \SI{5.98}{ms}$ e $T_D = \SI{3.005}{ms}$.
+Os polos de malha fechada ficam exatamente em $-80\pm j109{,}15$ e $-400$. Porém, a resposta
+simulada dá
+\[
+  M_p = 14{,}8\,\%,\qquad t_s = \SI{30.4}{ms},\qquad u_{\max} = \SI{25.0}{V}.
+\]
+Há duas razões para isso:
+\begin{enumerate}
+  \item \textbf{Zeros de malha fechada.} A função de transferência de referência para saída é
+  \begin{equation}
+    \frac{Y(s)}{R(s)} = \frac{(K/T)\,(K_p/T_I)\,Q(s)}{\Delta(s)}.
+  \end{equation}
+  Os zeros do PID aparecem nela e ficam na mesma região dos polos dominantes. Isso acelera a
+  subida e aumenta o sobressinal. Num PID em série com a planta, esses zeros são inevitáveis: o
+  zero ligado à ação integral é sempre lento.
+  \item \textbf{$t_s\approx 4/\sigma$ é conservador.} A fórmula usa a envoltória
+  $e^{-\sigma t}$. Mesmo uma 2ª ordem pura com $\zeta = 0{,}591$ e $\sigma = 80$ acomoda em cerca
+  de \SI{32}{ms}, porque a oscilação entra na faixa de 2\,\% antes de a envoltória entrar
+  (Figura~\ref{fig:degrau}).
+\end{enumerate}
+Além disso, o pico de \SI{25}{V} violaria o limite do PWM.
+
+\subsection{Correção numérica}
+
+Mantemos as regras ($p=5\sigma$, $N=\SI{200}{rad/s}$ e as fórmulas \eqref{eq:aloca}) e tratamos
+$\zeta$ e $\sigma$ como incógnitas. Com \texttt{fsolve}, resolvemos o sistema
+\begin{equation}
+  M_p(\zeta,\sigma) = 10\,\%,\qquad t_s(\zeta,\sigma) = \SI{50}{ms},
+\end{equation}
+em que $M_p$ e $t_s$ são medidos na resposta simulada com passo de \SI{2}{\micro s}. A solução é
+$\zeta = 0{,}7839$ e $\sigma = 68{,}65$, ou seja, $\omega_n = \SI{87.57}{rad/s}$ e
+$\omega_d = \SI{54.37}{rad/s}$. Com \eqref{eq:aloca}:
+\begin{equation}
+  \boxed{K_p = 13{,}456},\qquad \boxed{T_I = \SI{15.09}{ms}},\qquad
+  \boxed{T_D = \SI{1.822}{ms}},\qquad \boxed{N = \SI{200}{rad/s}}.
+\end{equation}
+Isso equivale a $K_i = K_p/T_I = 891{,}4$ e $K_d = K_pT_D = 0{,}0245$. A malha fechada tem:
+\begin{itemize}
+  \item polos em $-68{,}65\pm j54{,}37$ e $-343{,}3$;
+  \item zeros em $-97{,}6\pm j13{,}8$.
+\end{itemize}
+
+\paragraph{Resposta ao degrau.} Por frações parciais, a resposta normalizada ao degrau unitário é
+\begin{equation}
+  y_n(t) = 1 - 0{,}610\,e^{-343{,}3t}
+  + e^{-68{,}65t}\bigl(-0{,}390\cos 54{,}37t + 0{,}641\,\mathrm{sen}\, 54{,}37t\bigr).
+\end{equation}
+O polo ``não dominante'' em $-343$ tem resíduo grande, de 0,61. Ele não pode ser desprezado:
+responde pela subida rápida inicial, com $t_r = \SI{7.3}{ms}$. Já o par complexo, que é o mais
+próximo do eixo imaginário, define o pico (\SI{10}{\%} em $t_p=\SI{22.5}{ms}$) e a acomodação
+(\SI{50}{ms}).
+
+\subsection{Esforço de controle}
+
+Pelo Teorema do Valor Inicial, no instante do degrau $u$ salta de
+$C(\infty)\Delta r = K_p(1+T_DN)\cdot\SI{1}{V} = \SI{18.36}{V}$. Antes do degrau, por causa do
+integrador, $u(0^-) = r_0/K = \SI{1.29}{V}$. Logo,
+\begin{equation}
+  u_{\max} = u(0^+) = 1{,}29 + 18{,}36 = \SI{19.65}{V} < \SI{20}{V}.
+\end{equation}
+O saturador continua na malha, mas não chega a atuar: a simulação não linear confirma
+$0 < u(t) \le \SI{19.65}{V}$. Por isso não é preciso recalcular os parâmetros.
+
+\subsection{Comparação entre as opções de sobressinal}\label{sec:comp}
+
+\begin{table}[H]
+\centering
+\caption{Projeto corrigido para cada sobressinal permitido ($t_s = \SI{50}{ms}$, $p=5\sigma$,
+$N = \SI{200}{rad/s}$).}
+\begin{tabular}{ccccccc}
+\toprule
+$M_p$ & $\zeta$ & $\sigma$ & $K_p$ & $T_I$ [ms] & $T_D$ [ms] & $u_{\max}$ [V] \\
+\midrule
+5\,\%  & 1,077 & 81,9 & 20,015 & 24,95 & 1,155 & 25,9 \\
+7\,\%  & 0,926 & 76,9 & 17,223 & 19,21 & 1,463 & 23,6 \\
+\textbf{10\,\%} & \textbf{0,784} & \textbf{68,6} & \textbf{13,456} & \textbf{15,09} & \textbf{1,822} & \textbf{19,65} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Quanto menor o sobressinal pedido, mais amortecidos precisam ficar os polos. Para 5\,\%, os polos
+dominantes ficam até reais ($\zeta>1$), e todo o sobressinal vem dos zeros. Isso exige ganhos
+maiores e, portanto, mais ação de controle. Só a opção de 10\,\% respeita o limite de
+\SI{20}{V} sem saturar, por isso foi a escolhida.
+
+% ---------------------------------------------------------------------
+\section{Efeito do distúrbio}
+
+\begin{equation}
+  \frac{Y(s)}{D(s)} = \frac{G}{1+CG} = \frac{(K/T)\,s\,(s+N)}{\Delta(s)}.
+\end{equation}
+O zero na origem, herdado do integrador do PID, garante desvio \textbf{nulo} em regime. Por
+frações parciais, para $d=-0{,}5$:
+\begin{equation}
+  \Delta y(t) = 0{,}0135\,e^{-343{,}3t}
+  - e^{-68{,}65t}\bigl(0{,}0135\cos 54{,}37t + 0{,}0676\,\mathrm{sen}\,54{,}37t\bigr)\quad[\si{V}].
+\end{equation}
+Todos os modos são rápidos, porque não há cancelamento polo-zero, ao contrário do IV.c. O desvio
+máximo é de \SI{-0.023}{V}, em cerca de \SI{10}{ms}, e desaparece em cerca de \SI{50}{ms}. No P
+do IV.a e no PD do IV.c, o desvio de \SI{-0.039}{V} era permanente (Figura~\ref{fig:dist}).
+Para compensar o frenamento, a ação de controle sobe de \SI{1.94}{V} para \SI{2.44}{V}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig3_disturbio.png}
+\caption{Desvio da saída causado pelo frenamento: P (IV.a) contra PID-real.}
+\label{fig:dist}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Simulação}
+
+A malha da Figura~\ref{fig:malha} foi simulada no Scilab com \texttt{ode}. Os estados são:
+\begin{itemize}
+  \item $y$;
+  \item $x_I$, a saída do ramo integral;
+  \item $x_D$, o integrador do filtro do ramo D.
+\end{itemize}
+A simulação começa no equilíbrio com $r=\SI{2}{V}$. Como o erro em regime é nulo, $y_0 = \SI{2}{V}$,
+$x_{I0} = r_0/K = \SI{1.29}{V}$ (o ramo I fornece toda a ação de equilíbrio) e $x_{D0} = 0$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig1_resposta_PID.png}
+\caption{Referência e saída (topo), ação de controle (meio) e distúrbio (base).}
+\label{fig:resp}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig2_degrau_nominal_corrigido.png}
+\caption{Degrau 2\,V$\to$3\,V: 2ª ordem pura com os polos nominais, PID nominal e PID
+corrigido, com a faixa de $\pm2\,\%$, o nível de 10\,\% e $t=\SI{50}{ms}$. Embaixo, as ações de
+controle.}
+\label{fig:degrau}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Análise pelo lugar das raízes}
+
+Com $T_I$, $T_D$ e $N$ fixos, o ganho de malha é
+\begin{equation}
+  L(s) = K_p\cdot\frac{K\,Q(s)}{T\,T_I\,s\,(s+N)(s+1/T)}.
+\end{equation}
+Ele tem polos em $0$, $-1/T = -9{,}52$ e $-N = -200$ e zeros em $-97{,}6\pm j13{,}8$
+(Figura~\ref{fig:rl}). O lugar das raízes tem três ramos:
+\begin{itemize}
+  \item os ramos que partem de $0$ e $-9{,}52$ se encontram no eixo real e saem como um par
+        complexo. Esse par descreve um arco e termina nos zeros complexos do PID. Para
+        $K_p = 13{,}456$, ele passa por $-68{,}65\pm j54{,}37$, sobre a reta $\zeta = 0{,}784$;
+  \item o ramo que parte de $-N$ caminha pelo eixo real até $-\infty$, passando por $-343$.
+\end{itemize}
+Os polos mais próximos do eixo imaginário são o par complexo, que é o dominante. A parte real
+dele ($\sigma = 68{,}65$) dá a envoltória $e^{-\sigma t}$ do transitório, e a frequência
+amortecida ($\omega_d = 54{,}37$) dá o tempo de pico, $t_p\approx\pi/\omega_d$. Variando $K_p$:
+\begin{itemize}
+  \item \textbf{$K_p$ menor:} o par recua pelo arco e se aproxima do eixo imaginário. A
+        resposta fica mais lenta e, de início, mais oscilatória. Para $K_p$ muito pequeno, os
+        polos voltam ao eixo real perto da origem, e a resposta fica muito lenta;
+  \item \textbf{$K_p$ maior:} o par se aproxima dos zeros e o polo real se afasta, e a resposta
+        fica mais rápida. Porém, o esforço de controle cresce ($u(0^+)\propto K_p$) e o saturador
+        passa a atuar.
+\end{itemize}
+Todos os polos ficam no semiplano esquerdo para qualquer $K_p>0$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig4_lugar_raizes.png}
+\caption{Lugar das raízes do PID-real ($T_I$, $T_D$ e $N$ fixos): polos de malha aberta
+($\times$), zeros do PID (círculos pretos), polos de malha fechada para $K_p = 13{,}456$
+(círculos azuis), reta $\zeta = 0{,}784$ (tracejada) e $-\sigma$ (pontilhada).}
+\label{fig:rl}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Resumo da Parte IV}
+
+\begin{table}[H]
+\centering
+\caption{Comparação entre os controladores projetados (degrau de 2\,V para 3\,V e frenamento
+$d=-0{,}5$).}
+\begin{tabular}{lcccc}
+\toprule
+ & \textbf{P (IV.a)} & \textbf{PI (IV.b)} & \textbf{PD (IV.c)} & \textbf{PID (IV.d)} \\
+\midrule
+$t_s$ (2\,\%)              & \SI{20.5}{ms} & \SI{1.925}{s} & \SI{10.4}{ms} & \SI{50.0}{ms} \\
+Sobressinal                & 0             & 0             & 0             & 10\,\% \\
+Erro em regime (degrau)    & 5\,\%         & 0             & 5\,\%         & 0 \\
+Desvio permanente pelo distúrbio & \SI{-0.039}{V} & 0      & \SI{-0.039}{V} & 0 \\
+Saturação                  & não           & não           & sim (\SI{0.9}{ms}) & não \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item Com $M_p=10\,\%$ e $t_s=\SI{50}{ms}$, as fórmulas de segunda ordem dão $\zeta=0{,}591$ e
+        $\sigma = 80$. A alocação de polos, com terceiro polo em $5\sigma$ e $N=\SI{200}{rad/s}$,
+        dá os parâmetros em forma fechada.
+  \item Os zeros do PID e o caráter conservador de $t_s\approx4/\sigma$ tiram o projeto nominal
+        das metas ($M_p = 14{,}8\,\%$, $t_s = \SI{30.4}{ms}$ e $u_{\max} = \SI{25}{V}$). A
+        correção numérica de $\zeta$ e $\sigma$ leva ao projeto final: $K_p=13{,}456$,
+        $T_I=\SI{15.09}{ms}$, $T_D=\SI{1.822}{ms}$ e $N=\SI{200}{rad/s}$. Ele atinge
+        exatamente $M_p=10\,\%$ e $t_s=\SI{50}{ms}$.
+  \item A ação de controle chega a \SI{19.65}{V}, dentro do limite, e o saturador não atua.
+        Entre as três opções de sobressinal, só 10\,\% tem essa propriedade.
+  \item A ação integral zera o erro em regime para a referência e para o distúrbio. O frenamento
+        provoca apenas um afundamento transitório de \SI{-0.023}{V}, eliminado em cerca de
+        \SI{50}{ms}.
+\end{itemize}
+
+\end{document}

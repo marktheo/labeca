@@ -1,0 +1,319 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte IV.b}\\[2pt]
+\large Projeto de um controlador do tipo PI}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{Projeto de um controlador do tipo PI:} Calcule os parâmetros $K_p$ e $T_I$ para que o
+sistema nunca oscile, independente do ganho $K_p$. O tempo de acomodação deve ser em torno de
+\SI{2}{s}. Se possível, faça com que um polo seja cinco vezes maior que o polo mais próximo do
+eixo real.
+\end{quote}
+
+A planta é a mesma do item IV.a:
+\begin{equation}
+  G(s) = \frac{K}{Ts+1},\qquad K = \SI{1.55}{V/V},\quad T = \SI{0.105}{s}.
+\end{equation}
+O cenário de simulação também é o mesmo: degrau de referência de \SI{2}{V} para \SI{3}{V},
+frenamento $d=-0{,}5$ aplicado \SI{3}{s} depois e saturador de $[0,20]\,\si{V}$ na ação de
+controle.
+
+\paragraph{Interpretação.} Todos os polos deste projeto ficam sobre o eixo real. Por isso,
+``o polo mais próximo do eixo real'' foi lido como \emph{o polo mais próximo do eixo imaginário},
+isto é, o polo dominante, o mais lento. O requisito passa a ser: o segundo polo deve ser cinco
+vezes mais rápido que o dominante.
+
+% ---------------------------------------------------------------------
+\section{Malha de controle}
+
+O controlador PI corresponde aos ramos proporcional e integral do PID-real da Figura~1 do
+enunciado:
+\begin{equation}
+  C(s) = K_p\left(1+\frac{1}{T_Is}\right) = K_p\,\frac{T_Is+1}{T_Is}.
+\end{equation}
+Ele acrescenta um polo na origem, que torna o sistema de tipo~1, e um zero em $s=-1/T_I$.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth,
+  blk/.style={draw, minimum height=0.85cm, minimum width=1.0cm, thick},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=0.5cm, thick}]
+  \node (r) at (0,0) {$R(s)$};
+  \node[sum] (s1) at (1.4,0) {};
+  \node[blk] (kp) at (2.8,0) {$K_p$};
+  \node[blk] (ti) at (4.7,-1.1) {$\dfrac{1}{T_Is}$};
+  \node[sum] (s3) at (6.2,0) {};
+  \node[blk] (sat) at (7.4,0) {\begin{tikzpicture}[scale=0.22]
+      \draw[thin] (-1.2,0)--(1.2,0); \draw[thin] (0,-1)--(0,1);
+      \draw[thick] (-1.2,0)--(0,0)--(0.8,0.8)--(1.2,0.8);\end{tikzpicture}};
+  \node[sum] (s2) at (8.9,0) {};
+  \node[blk] (g) at (10.4,0) {$\dfrac{K}{Ts+1}$};
+  \node (y) at (12.6,0) {$Y(s)$};
+  \node (d) at (8.9,1.2) {$D(s)$};
+  \draw[->] (r) -- node[pos=0.8, above] {\small $+$} (s1);
+  \draw[->] (s1) -- node[above] {$E$} (kp);
+  \draw[->] (kp) -- coordinate[pos=0.25] (br) (s3);
+  \draw[->] (br) |- (ti);
+  \draw[->] (ti) -| node[pos=0.9, right] {\small $+$} (s3);
+  \draw[->] (s3) -- (sat);
+  \draw[->] (sat) -- node[above] {$U$} (s2);
+  \draw[->] (d) -- node[pos=0.8, right] {\small $+$} (s2);
+  \draw[->] (s2) -- (g);
+  \draw[->] (g) -- coordinate (yy) (y);
+  \draw[->] (yy) -- ++(0,-2.0) -| node[pos=0.95, left] {\small $-$} (s1);
+\end{tikzpicture}
+\caption{Malha fechada com controlador PI (ramos P e I do PID-real), saturador e distúrbio.}
+\label{fig:malha}
+\end{figure}
+
+Sem saturação, as funções de transferência de malha fechada são
+\begin{align}
+  \frac{Y(s)}{R(s)} &= \frac{K_pK\,(T_Is+1)}{T\,T_Is^2 + T_I(1+K_pK)\,s + K_pK}, \label{eq:Tr}\\[4pt]
+  \frac{Y(s)}{D(s)} &= \frac{K\,T_I\,s}{T\,T_Is^2 + T_I(1+K_pK)\,s + K_pK}, \label{eq:Td}
+\end{align}
+e a equação característica, normalizada, é
+\begin{equation}
+  s^2 + \frac{1+K_pK}{T}\,s + \frac{K_pK}{T\,T_I} = 0.
+  \label{eq:caract}
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{Condição para nunca oscilar, qualquer que seja $K_p$}
+
+A resposta não oscila quando as raízes de \eqref{eq:caract} são reais, isto é, quando o
+discriminante é não negativo:
+\begin{equation}
+  \Delta = \left(\frac{1+K_pK}{T}\right)^2 - \frac{4K_pK}{T\,T_I} \ge 0
+  \;\Longleftrightarrow\;
+  \frac{(1+a)^2}{a} \ge \frac{4T}{T_I}, \qquad a = K_pK > 0.
+\end{equation}
+Para valer com \emph{qualquer} $K_p$, a desigualdade precisa valer no pior caso, que é o mínimo de
+$f(a) = (1+a)^2/a$. Como $f'(a) = 0 \Rightarrow a=1$ e $f(1) = 4$, a condição fica
+\begin{equation}
+  4 \ge \frac{4T}{T_I} \quad\Longleftrightarrow\quad \boxed{T_I \ge T}
+  \quad\Longleftrightarrow\quad -\frac{1}{T} \le -\frac{1}{T_I} < 0 .
+\end{equation}
+
+\paragraph{Leitura pelo lugar das raízes.} Os polos de malha aberta de $C(s)G(s)$ ficam em $0$ e
+$-1/T$, e o zero em $-1/T_I$. Com $T_I > T$, o zero fica \textbf{entre os dois polos}. Os trechos
+do eixo real que pertencem ao lugar das raízes são $[-1/T_I,\,0]$ e $(-\infty,\,-1/T]$. Um ramo vai
+do polo na origem até o zero, e o outro vai de $-1/T$ até $-\infty$. Não há ponto de saída do eixo
+real, então os polos são reais para todo $K_p>0$.
+
+Se o zero ficasse à esquerda de $-1/T$ ($T_I<T$), os dois polos se encontrariam entre $0$ e $-1/T$
+e sairiam do eixo real, gerando oscilação numa faixa de valores de $K_p$.
+
+% ---------------------------------------------------------------------
+\section{Cálculo de $K_p$ e $T_I$ por alocação de polos}
+
+\paragraph{Polo dominante.} Pelo critério de 2\,\%, $t_s \approx 4/p_1$. Para $t_s\approx\SI{2}{s}$:
+\begin{equation}
+  p_1 = \frac{4}{t_s} = \SI{2}{rad/s}\quad\Rightarrow\quad s_1 = -2.
+\end{equation}
+
+\paragraph{Segundo polo, cinco vezes maior.}
+$p_2 = 5p_1 = \SI{10}{rad/s} \Rightarrow s_2 = -10$. O polinômio desejado é
+\begin{equation}
+  (s+2)(s+10) = s^2 + 12\,s + 20.
+\end{equation}
+
+\paragraph{Identificação dos coeficientes} com \eqref{eq:caract}:
+\begin{align}
+  \frac{1+K_pK}{T} = 12 &\;\Rightarrow\; K_p = \frac{12T-1}{K} = \frac{12(0{,}105)-1}{1{,}55}
+     = \frac{0{,}26}{1{,}55} \;\Rightarrow\; \boxed{K_p \approx 0{,}16774}\\[4pt]
+  \frac{K_pK}{T\,T_I} = 20 &\;\Rightarrow\; T_I = \frac{K_pK}{20\,T} = \frac{0{,}26}{2{,}1}
+     \;\Rightarrow\; \boxed{T_I \approx \SI{0.12381}{s}}
+\end{align}
+Isso equivale a $K_i = K_p/T_I = \SI{1.3548}{s^{-1}}$.
+
+\paragraph{Verificação.} $T_I = \SI{0.1238}{s} > T = \SI{0.105}{s}$. O zero do PI fica em
+$-1/T_I = -8{,}08$, entre os polos de malha aberta $0$ e $-9{,}52$. A condição de não oscilação
+vale e os dois requisitos são atendidos ao mesmo tempo.
+
+\paragraph{Alternativa descartada.} Escolher $T_I=T$ cancela o polo da planta. A malha fechada
+fica de primeira ordem, com polo em $-K_pK/T$, e $t_s=\SI{2}{s}$ exigiria $K_p = 2T/K = 0{,}1355$.
+Essa solução também nunca oscila, mas tem um único polo, então o requisito do polo cinco vezes
+maior não pode ser satisfeito.
+
+% ---------------------------------------------------------------------
+\section{Resposta teórica ao degrau}
+
+Substituindo os valores em \eqref{eq:Tr}:
+\begin{equation}
+  \frac{Y(s)}{R(s)} = \frac{20\,(0{,}12381\,s+1)}{(s+2)(s+10)}
+                    = \frac{2{,}476\,(s+8{,}077)}{(s+2)(s+10)}.
+\end{equation}
+O ganho DC é 1, logo o \textbf{erro em regime ao degrau é nulo}: o sistema é de tipo~1. Para um
+degrau unitário, as frações parciais dão
+\begin{equation}
+  y(t) = 1 + A_1e^{-2t} + A_2e^{-10t},\qquad
+  A_1 = \frac{20(1-2T_I)}{(-2)(8)} = -0{,}9405,\quad
+  A_2 = \frac{20(1-10T_I)}{(-10)(-8)} = -0{,}0595.
+\end{equation}
+O zero em $-8{,}08$ está perto do polo em $-10$. Por isso o resíduo desse polo é pequeno (6\,\%),
+e o sistema se comporta quase como um de primeira ordem com $\tau = \SI{0.5}{s}$. Como
+$\dot y(t) = 1{,}881e^{-2t}+0{,}595e^{-10t} > 0$ para todo $t$, a resposta é monotônica e
+\textbf{não há sobressinal}. Resolvendo numericamente:
+\begin{equation}
+  t_s(2\,\%) \approx \SI{1.925}{s},\qquad t_r(10\text{--}90\,\%) \approx \SI{1.077}{s}.
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{Esforço de controle}
+
+Pela malha, a ação de controle em resposta à referência é
+\begin{equation}
+  \frac{U(s)}{R(s)} = \frac{C(s)}{1+C(s)G(s)} = \frac{K_p(T_Is+1)(Ts+1)}{T\,T_I(s+2)(s+10)}.
+\end{equation}
+Pelo Teorema do Valor Inicial, o salto de $u$ no instante do degrau é $K_p\Delta r =
+\SI{0.168}{V}$, vindo do ramo proporcional. Pelo Teorema do Valor Final, $u$ tende a $r/K$:
+\begin{gather}
+  u_{eq}(r=2) = \frac{2}{1{,}55} = \SI{1.290}{V},\qquad
+  u_{eq}(r=3) = \frac{3}{1{,}55} = \SI{1.935}{V},\\
+  u_{eq}(r=3,\ d=-0{,}5) = \frac{3}{1{,}55}+0{,}5 = \SI{2.435}{V}.
+\end{gather}
+O valor máximo fica muito abaixo de \SI{20}{V}. O saturador permanece na malha, mas não atua.
+
+Comparado ao P do item IV.a, o PI usa $K_p$ cerca de 73 vezes menor. A ação de controle é suave,
+sem o pico de \SI{13.5}{V}. Em troca, a resposta é bem mais lenta (\SI{1.9}{s} contra
+\SI{21}{ms}), como pede o requisito de $t_s\approx\SI{2}{s}$.
+
+% ---------------------------------------------------------------------
+\section{Efeito do distúrbio}
+
+Com os valores do projeto, \eqref{eq:Td} fica
+\begin{equation}
+  \frac{Y(s)}{D(s)} = \frac{(K/T)\,s}{(s+2)(s+10)} = \frac{14{,}762\,s}{(s+2)(s+10)}.
+\end{equation}
+O zero na origem, que vem do integrador, faz o desvio em regime ser \textbf{nulo}: o PI rejeita
+completamente o distúrbio constante. Para um degrau $d$:
+\begin{equation}
+  y_d(t) = d\,\frac{K}{T}\,\frac{e^{-2t}-e^{-10t}}{10-2}.
+\end{equation}
+O pico ocorre em $t^* = \ln(5)/8 = \SI{0.201}{s}$ e vale
+$y_d(t^*) = -0{,}5\cdot 14{,}762\cdot(0{,}6687-0{,}1337)/8 = \SI{-0.494}{V}$. O desvio desaparece
+em cerca de \SI{2}{s}, com a dinâmica do polo dominante.
+
+O P do IV.a deixava um erro permanente de \SI{0.039}{V}, mas com pico pequeno. O PI elimina o erro
+permanente, mas o afundamento transitório é maior, porque o ganho de malha em alta frequência é
+menor.
+
+% ---------------------------------------------------------------------
+\section{Simulação}
+
+A malha da Figura~\ref{fig:malha} foi simulada no Scilab com \texttt{ode}. Os estados são a saída
+da planta, $y$, e a saída do ramo integral, $u_I$. O integrador participa da integração e o
+saturador é aplicado sobre $K_pe + u_I$. A simulação começa no equilíbrio com $r=\SI{2}{V}$:
+$y_0 = \SI{2}{V}$ e $u_{I0} = r_0/K = \SI{1.290}{V}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig1_resposta_PI.png}
+\caption{Referência e saída (topo), ação de controle (meio) e distúrbio (base).}
+\label{fig:resp}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig2_detalhe_degrau.png}
+\caption{Detalhe do degrau 2\,V$\to$3\,V, com a faixa de $\pm 2\,\%$, e a ação de controle
+correspondente. Note o salto de $K_p\Delta r$ no instante do degrau.}
+\label{fig:zoom}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Valores teóricos e simulados.}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Grandeza} & \textbf{Teórico} & \textbf{Simulado} \\
+\midrule
+Tempo de acomodação (2\,\%)    & \SI{1.925}{s} & \SI{1.926}{s} \\
+Tempo de subida (10--90\,\%)   & \SI{1.077}{s} & \SI{1.077}{s} \\
+Sobressinal                    & 0\,\%         & 0\,\% \\
+Erro em regime (degrau)        & 0             & \SI{2.3}{mV} em $t=\SI{4}{s}$ (ainda convergindo) \\
+$u_{\max}$                     & \SI{2.435}{V} (regime) & \SI{2.427}{V} \\
+$y$ mínimo após o distúrbio    & \SI{2.506}{V} & \SI{2.505}{V} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Análise pelo lugar das raízes}
+
+A Figura~\ref{fig:rl} mostra o lugar das raízes de $K_p\,C'(s)G(s)$, com $T_I$ fixo no valor
+projetado.
+\begin{itemize}
+  \item \textbf{Ramo lento} (azul): parte do polo do integrador, em $s=0$, e caminha até o zero
+        do PI, em $s=-8{,}08$. É nele que fica o polo dominante, em $s=-2$ para o $K_p$ projetado.
+        Com $K_p$ pequeno, este polo fica perto da origem e a resposta é lenta. Ele nunca passa
+        do zero.
+  \item \textbf{Ramo rápido} (preto): parte do polo da planta, em $s=-9{,}52$, e vai para
+        $-\infty$. Com o $K_p$ projetado, o polo está em $s=-10$, cinco vezes mais rápido que o
+        dominante.
+  \item Não existe ponto de saída do eixo real. Para qualquer $K_p$, os polos são reais e
+        negativos: o sistema é estável e não oscila.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig4_lugar_raizes.png}
+\caption{Lugar das raízes do PI: polos de malha aberta ($\times$), zero do PI ($\bullet$) e polos
+de malha fechada projetados ($\circ$, em $-2$ e $-10$).}
+\label{fig:rl}
+\end{figure}
+
+A Figura~\ref{fig:familia} confirma o resultado no tempo. Com $T_I$ fixo e $K_p$ variando de
+$0{,}02$ a $5$, todas as respostas são não oscilatórias. Aumentar $K_p$ só as torna mais rápidas,
+porque empurra o polo dominante na direção do zero. Para $K_p$ grande, o polo dominante quase
+cancela o zero e a resposta é governada pelo ramo rápido.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig3_familia_Kp.png}
+\caption{Resposta ao degrau unitário para vários $K_p$, com $T_I=\SI{0.1238}{s}$ fixo.}
+\label{fig:familia}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item A condição para nunca oscilar, qualquer que seja $K_p$, é $T_I\ge T$: o zero do PI fica
+        entre os polos de malha aberta.
+  \item Alocando os polos em $-2$ ($t_s\approx\SI{2}{s}$) e $-10$ (cinco vezes maior), obtém-se
+        $K_p = 0{,}16774$ e $T_I = \SI{0.12381}{s}$, que satisfazem $T_I>T$.
+  \item A resposta tem $t_s=\SI{1.93}{s}$, $t_r = \SI{1.08}{s}$, sobressinal nulo e erro em
+        regime nulo.
+  \item A ação de controle máxima é de cerca de \SI{2.43}{V}. O saturador de \SI{20}{V} não atua.
+  \item O frenamento é totalmente rejeitado em regime. O afundamento transitório chega a
+        \SI{0.49}{V} e se recupera em cerca de \SI{2}{s}.
+\end{itemize}
+
+\end{document}
