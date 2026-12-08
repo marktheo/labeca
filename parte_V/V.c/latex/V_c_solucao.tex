@@ -1,0 +1,203 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte V.c}\\[2pt]
+\large Ruído de medição e distúrbio: efeito na ação de controle}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{V.c)} Adicione um ruído de medição $N(s)$ de alta frequência e um distúrbio $D(s)$ de
+amplitude 0,5 aplicado 3\,s após degrau no sinal de referência. Compare a ação de controle das
+simulações \textbf{V.b} e \textbf{V.c}.
+\end{quote}
+
+As duas arquiteturas do V.b (PID-real e PI-D-real) são mantidas, com os parâmetros do IV.d:
+$K_p = 13{,}4557$, $T_I = \SI{15.094}{ms}$, $T_D = \SI{1.822}{ms}$ e $N = \SI{200}{rad/s}$. A
+planta é $G(s) = K/(Ts+1)$, com $K=\SI{1.55}{V/V}$ e $T=\SI{0.105}{s}$.
+
+% ---------------------------------------------------------------------
+\section{Modelagem do ruído e do distúrbio}
+
+\paragraph{Ruído de medição.} O enunciado pede apenas que o ruído seja ``de alta frequência''.
+Adotamos ruído gaussiano branco de média zero e desvio-padrão $\sigma_n=\SI{0.03}{V}$, cerca de
+1\,\% do sinal de \SI{3}{V}, retido a cada $T_{s,n}=\SI{1}{ms}$. Esse ruído tem estas
+características:
+\begin{itemize}
+  \item seu espectro ocupa, essencialmente, a faixa até $\pi/T_{s,n}\approx\SI{3100}{rad/s}$,
+        uma ou duas décadas acima da banda da malha, que é de cerca de \SI{100}{rad/s};
+  \item é o sinal gerado pelo bloco \texttt{RAND\_m} do Xcos com um relógio de \SI{1}{ms};
+  \item a semente é fixa, então a simulação é reprodutível;
+  \item ele entra na \emph{medição}, $y_m = y+n$, como na Figura~2 do enunciado.
+\end{itemize}
+
+\paragraph{Distúrbio.} É um frenamento $d=-0{,}5$, somado à ação de controle em $t=\SI{4}{s}$,
+três segundos após o degrau de referência de 2\,V para 3\,V em $t=\SI{1}{s}$.
+
+\paragraph{Integração.} O ruído é constante por trechos. Por isso, as quatro simulações (duas
+arquiteturas, V.b e V.c) foram feitas com Runge-Kutta 4 de passo fixo $h=\SI{50}{\micro s}$,
+alinhado com as trocas do ruído, e com o saturador $[0,20]\,\si{V}$ na malha. O V.b foi refeito
+com o mesmo integrador ($n=d=0$) para a comparação ponto a ponto.
+
+% ---------------------------------------------------------------------
+\section{O que a teoria prevê}
+
+Pelo V.a, as duas arquiteturas compartilham a realimentação $C_{PID}$. Por isso, as funções de
+transferência de $n$ e $d$ para $u$ são \emph{as mesmas}:
+\begin{equation}
+  \frac{U}{N} = \frac{-C_{PID}}{1+C_{PID}G},\qquad
+  \frac{U}{D} = \frac{-C_{PID}G}{1+C_{PID}G}.
+\end{equation}
+Enquanto o saturador não atua, vale a superposição:
+\begin{equation}
+  u_{V.c}(t) = u_{V.b}(t) + \underbrace{\mathcal{L}^{-1}\Bigl\{\tfrac{U}{N}N(s)\Bigr\}
+             + \mathcal{L}^{-1}\Bigl\{\tfrac{U}{D}D(s)\Bigr\}}_{\text{idêntico nas duas arquiteturas}}.
+  \label{eq:sup}
+\end{equation}
+Logo, a mudança da ação de controle do V.b para o V.c deve ser a mesma no PID-real e no
+PI-D-real. Duas previsões quantitativas saem daí:
+\begin{itemize}
+  \item \textbf{Ganho do ruído.} Para $\omega\gg N$, $|U/N|\to K_p(1+T_DN) = 18{,}36$, ou
+        \SI{25.3}{dB}. O ruído retido tem potência espalhada até cerca de $\pi/T_{s,n}$, e
+        $|U/N|$ já passa de \SI{17}{dB} a partir de \SI{100}{rad/s} e satura acima de
+        \SI{1000}{rad/s} (Figura~\ref{fig:un}). A flutuação de $u$ deve, portanto, ficar um pouco
+        abaixo do limite $18{,}36\,\sigma_n = \SI{0.55}{V}$ RMS.
+  \item \textbf{Distúrbio.} $U/D(0) = -1$: em regime, o integrador aumenta $u$ médio em
+        exatamente $|d| = \SI{0.5}{V}$, de $r/K=\SI{1.935}{V}$ para \SI{2.435}{V}.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig4_ganho_ruido.png}
+\caption{$|U/N(j\omega)|$: com derivada real ($N=200$), o ganho satura em \SI{25.3}{dB}. Com
+derivada ideal, ele continuaria crescendo \SI{20}{dB/década}, chegando a cerca de \SI{35}{dB} na
+banda do ruído.}
+\label{fig:un}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Simulação do V.c}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig1_cenario_Vc.png}
+\caption{Cenário do V.c: referência e saída real $y$, ação de controle, distúrbio e ruído de
+medição.}
+\label{fig:vc}
+\end{figure}
+
+A saída real $y$ quase não mostra o ruído: a flutuação é de \SI{0.011}{V} RMS, contra
+\SI{0.031}{V} em $n$. Isso acontece porque $Y/N = -C_{PID}G/(1+C_{PID}G)$ é passa-baixa, com a
+banda da malha. As respostas ao degrau são as do V.b, e o distúrbio provoca um afundamento
+transitório de cerca de \SI{-0.03}{V}: \SI{-0.023}{V} do distúrbio, mais a parcela do ruído. A
+ação integral elimina o erro nas duas arquiteturas. Já a ação de controle fica tomada pelo ruído.
+
+% ---------------------------------------------------------------------
+\section{Comparação da ação de controle: V.b $\times$ V.c}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig2_u_Vb_x_Vc.png}
+\caption{Ação de controle sem ruído e sem distúrbio (V.b) e com eles (V.c): PID-real (topo) e
+PI-D-real (base). Eixo vertical limitado a \SI{5}{V} para mostrar o regime.}
+\label{fig:u}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{fig3_detalhes.png}
+\caption{Detalhes da ação de controle no degrau (topo) e no distúrbio (base).}
+\label{fig:det}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Ação de controle nas simulações V.b e V.c.}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{\textbf{PID-real}} & \multicolumn{2}{c}{\textbf{PI-D-real}} \\
+ \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & V.b & V.c & V.b & V.c \\
+\midrule
+RMS da flutuação de $u$ em regime [V]   & 0 & \textbf{0,53} & 0 & \textbf{0,53} \\
+Pico a pico de $u$ em regime [V]        & 0 & 4,04 & 0 & 4,04 \\
+$u$ máximo (degrau) [V]                 & 19,65 & 19,45 & 14,75 & 14,55 \\
+$u$ mínimo [V]                          & 1,29 & \textbf{0 (satura)} & 1,29 & \textbf{0 (satura)} \\
+Tempo saturado em \SI{0}{V}             & 0 & 0,12\,\% & 0 & 0,12\,\% \\
+Variação total de $u$ [V/s]             & 6 & \textbf{733} & 4,5 & \textbf{731} \\
+Mudança média de $u$ após $d$ [V]       & -- & $+0{,}500$ & -- & $+0{,}500$ \\
+\bottomrule
+\end{tabular}
+\label{tab:u}
+\end{table}
+
+\paragraph{Ruído.} No V.b, a ação de controle é suave: depois do transitório do degrau, ela fica
+constante. No V.c, ela vira uma faixa de cerca de $\pm\SI{2}{V}$ em torno do valor médio, com
+\SI{0.53}{V} RMS, 96\,\% do valor previsto de \SI{0.55}{V}. A variação total de $u$ aumenta cerca
+de 120 vezes. Para o acionamento real (PWM de \SI{20}{V}, ponte H e motor), isso significa
+chaveamento e aquecimento desnecessários, ruído acústico e desgaste. A saída média do sistema,
+porém, quase não se beneficia disso.
+
+\paragraph{Saturação inferior.} Antes do degrau, $u$ médio é só \SI{1.29}{V}. As flutuações levam
+o controlador a pedir até \SI{-0.76}{V}, e o saturador corta em \SI{0}{V}: o PWM é unidirecional.
+Isso ocorre em 0,12\,\% do tempo, sendo 84\,\% das vezes antes do degrau e o resto entre o degrau
+e o distúrbio. Depois do distúrbio, $u$ médio sobe para \SI{2.44}{V} e não satura mais. No limite
+superior não há saturação: no degrau, o ruído daquele instante até reduziu o pico um pouco.
+
+\paragraph{Distúrbio.} Nas duas arquiteturas, $u$ médio sobe exatamente \SI{0.500}{V} após o
+frenamento, valor que compensa $d$. O transitório (Figura~\ref{fig:det}, embaixo) fica escondido
+na faixa de ruído.
+
+\paragraph{PID-real $\times$ PI-D-real.} A diferença $(u_{V.c}-u_{V.b})$ é a mesma nas duas
+arquiteturas, com erro numérico de $2\cdot10^{-13}$\,V, como previsto por \eqref{eq:sup}. A
+flutuação por ruído, o efeito do distúrbio e até os instantes de saturação inferior são idênticos.
+A única diferença entre elas continua sendo a do V.b, a resposta ao degrau: pico de \SI{19.5}{V}
+contra \SI{14.5}{V}. Ou seja, \textbf{o PI-D não reduz a sensibilidade ao ruído}. Ele só tira a
+referência do caminho do derivador, enquanto o ruído entra justamente pela medição, que passa
+pelo derivador nas duas arquiteturas.
+
+\paragraph{O papel do ``real''.} O que limita o ganho do ruído é o filtro do ramo derivativo. Sem
+ele, com derivada ideal, $|U/N|$ seria de cerca de \SI{35}{dB} em $\pi/T_{s,n}$, contra
+\SI{25.3}{dB}, e continuaria crescendo. Cada troca do ruído retido geraria impulsos na ação de
+controle.
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item Com ruído de medição de \SI{0.03}{V} RMS, a ação de controle ganha uma flutuação de
+        \SI{0.53}{V} RMS, cerca de $\pm\SI{2}{V}$. O ganho de alta frequência do controlador,
+        $K_p(1+T_DN)=18{,}4$, amplifica o ruído cerca de 18 vezes. O saturador passa a atuar no
+        limite inferior quando $u$ médio é baixo.
+  \item A saída real quase não é afetada, porque a malha filtra as altas frequências. O custo do
+        ruído está na ação de controle.
+  \item O distúrbio é rejeitado igualmente pelas duas arquiteturas: $u$ médio sobe \SI{0.5}{V}, e
+        o erro em regime é nulo.
+  \item O efeito de $n$ e $d$ sobre $u$ é idêntico no PID-real e no PI-D-real. A vantagem do
+        PI-D-real se resume à resposta ao degrau.
+  \item Para reduzir a flutuação de $u$, é preciso atenuar o ruído antes que ele chegue ao
+        controlador. Esse é o objetivo do filtro passa-baixa do V.d.
+\end{itemize}
+
+\end{document}

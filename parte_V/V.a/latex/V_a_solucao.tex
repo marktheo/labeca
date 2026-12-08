@@ -1,0 +1,271 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte V.a}\\[2pt]
+\large Abstração de uma arquitetura PI-D-real}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+Para evitar o salto do valor de referência, podemos adicionar a ação derivativa somente sobre a
+realimentação/saída em vez do erro. Esta nova arquitetura de controle é conhecida por PI-D,
+conforme mostrado na Figura~2. \textbf{V.a)} Abstraia uma arquitetura PI-D-real.
+\end{quote}
+
+Na Figura~2 do enunciado:
+\begin{itemize}
+  \item o erro $E = R - Y_m$ passa por um ramo direto e por $1/(T_Is)$;
+  \item o derivador ideal $T_Ds$ é alimentado pela \emph{saída medida} $Y_m = Y + N(s)$ e entra
+        com sinal negativo no somador;
+  \item o ganho $K_p$ vem depois desse somador;
+  \item o distúrbio $D(s)$ é somado à ação de controle $U$ antes da planta.
+\end{itemize}
+A planta é a mesma da Parte IV:
+\begin{equation}
+  G(s) = \frac{K}{Ts+1},\qquad K = \SI{1.55}{V/V},\quad T = \SI{0.105}{s}.
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{Do PI-D ideal ao PI-D-real}
+
+A lei de controle do PI-D ideal da Figura~2 é
+\begin{equation}
+  U(s) = K_p\left[\Bigl(1+\frac{1}{T_Is}\Bigr)E(s) - T_Ds\,Y_m(s)\right].
+  \label{eq:ideal}
+\end{equation}
+O derivador ideal $T_Ds$ não é causal, e seu ganho $|T_Dj\omega|$ cresce
+\SI{20}{dB/década} sem limite. No PI-D, ele recebe diretamente a medição $Y_m$, que contém o ruído
+$N(s)$. Qualquer ruído de alta frequência seria, portanto, amplificado sem limite na ação de
+controle.
+
+A versão \emph{real} usa o mesmo artifício do PID-real da Figura~1: $T_D$ seguido de uma malha com
+ganho $N$ e integrador $1/s$ na realimentação. Sendo $x_D$ a saída desse integrador,
+\begin{equation}
+  v_D = N\,(T_D\,y_m - x_D),\qquad \dot x_D = v_D
+  \quad\Longrightarrow\quad
+  \frac{V_D(s)}{Y_m(s)} = \frac{T_D\,N}{1+N/s} = \frac{T_DN\,s}{s+N}.
+  \label{eq:ramoD}
+\end{equation}
+Até $\omega\approx N$, o ramo se comporta como o derivador. Acima disso, seu ganho satura em
+$T_DN$ (Figura~\ref{fig:bode}). Quando $N\to\infty$, ele recupera o PI-D ideal.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth,
+  blk/.style={draw, minimum height=0.8cm, minimum width=0.9cm, thick},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=0.48cm, thick}]
+  \node (r) at (0,0) {$R$};
+  \node[sum] (s1) at (0.9,0) {};
+  \node[blk] (ti) at (3.0,0) {$\frac{1}{T_Is}$};
+  \node[sum] (s3) at (4.6,0) {};
+  \node[blk] (kp) at (5.8,0) {$K_p$};
+  \node[blk] (sat) at (7.2,0) {\begin{tikzpicture}[scale=0.2]
+      \draw[thin] (-1.2,0)--(1.2,0); \draw[thin] (0,-1)--(0,1);
+      \draw[thick] (-1.2,0)--(0,0)--(0.8,0.8)--(1.2,0.8);\end{tikzpicture}};
+  \node[sum] (s2) at (8.5,0) {};
+  \node[blk] (g) at (9.9,0) {$\frac{K}{Ts+1}$};
+  \node (y) at (12.3,0) {$Y$};
+  \node (d) at (8.5,1.1) {$D$};
+  % ramo D real
+  \node[blk] (n) at (4.6,-1.4) {$N$};
+  \node[sum] (sf) at (5.9,-1.4) {};
+  \node[blk] (td) at (7.2,-1.4) {$T_D$};
+  \node[blk] (in) at (5.9,-2.6) {$\frac{1}{s}$};
+  \node[sum] (sn) at (11.2,-3.4) {};
+  \node (nn) at (12.3,-3.4) {$N(s)$};
+  \draw[->] (r) -- node[pos=0.7, above] {\tiny $+$} (s1);
+  \draw[->] (s1) -- node[pos=0.15, above] {$E$} (ti);
+  \coordinate (be) at (1.8,0);
+  \draw[->] (be) -- ++(0,1.0) -| node[pos=0.92, right] {\tiny $+$} (s3);
+  \draw[->] (ti) -- node[pos=0.8, above] {\tiny $+$} (s3);
+  \draw[->] (s3) -- (kp);
+  \draw[->] (kp) -- (sat);
+  \draw[->] (sat) -- node[above] {$U$} (s2);
+  \draw[->] (d) -- (s2);
+  \draw[->] (s2) -- (g);
+  \draw[->] (g) -- coordinate (yy) (y);
+  \draw[->] (yy) -- (yy |- sn) -- (sn);
+  \draw[->] (nn) -- (sn);
+  \draw[->] (sn) -- node[pos=0.5, below] {$Y_m$} (0.9,-3.4) -- node[pos=0.9, left] {\tiny $-$} (s1);
+  \coordinate (bm) at (8.3,-3.4);
+  \draw[->] (bm) |- (td);
+  \draw[->] (td) -- node[pos=0.8, above] {\tiny $+$} (sf);
+  \draw[->] (sf) -- (n);
+  \draw[->] (n) -- node[pos=0.75, right] {\tiny $-$} node[pos=0.4, left] {$V_D$} (s3);
+  \coordinate (bn) at (4.6,-2.6);
+  \draw[->] (n) -- (bn) -- (in);
+  \draw[->] (in) -- node[pos=0.8, right] {\tiny $-$} (sf);
+\end{tikzpicture}
+\caption{Arquitetura PI-D-real: a Figura~2 do enunciado com o derivador ideal trocado pelo ramo D
+real da Figura~1.}
+\label{fig:malha}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Lei de controle e interpretação}
+
+Com \eqref{eq:ramoD} no lugar de $T_Ds$ e $E = R - Y_m$:
+\begin{equation}
+  U = K_p\Bigl(1+\frac{1}{T_Is}\Bigr)(R-Y_m) - K_p\frac{T_DNs}{s+N}Y_m
+    = \underbrace{K_p\Bigl(1+\frac{1}{T_Is}\Bigr)}_{C_{PI}(s)} R
+    \;-\; \underbrace{K_p\Bigl(1+\frac{1}{T_Is}+\frac{T_DNs}{s+N}\Bigr)}_{C_{PID}(s)} Y_m .
+  \label{eq:lei}
+\end{equation}
+O PI-D-real é, portanto, um controlador de \textbf{dois graus de liberdade}:
+\begin{itemize}
+  \item a medição é tratada por $C_{PID}(s)$, que é \emph{exatamente} o PID-real da Parte IV;
+  \item a referência é tratada só pela parte PI, $C_{PI}(s)$.
+\end{itemize}
+Para comparar, o PID-real é $U = C_{PID}(R - Y_m)$. Desprezando o saturador, as funções de
+transferência são:
+\begin{equation}
+\begin{aligned}
+  \text{PID-real:}\quad & \frac{Y}{R} = \frac{C_{PID}G}{1+C_{PID}G}, &\quad
+                          & \frac{U}{R} = \frac{C_{PID}}{1+C_{PID}G},\\
+  \text{PI-D-real:}\quad & \frac{Y}{R} = \frac{C_{PI}G}{1+C_{PID}G}, &\quad
+                          & \frac{U}{R} = \frac{C_{PI}}{1+C_{PID}G},\\
+  \text{ambos:}\quad & \frac{Y}{D} = \frac{G}{1+C_{PID}G}, &\quad
+                       & \frac{U}{N} = \frac{-C_{PID}}{1+C_{PID}G}.
+\end{aligned}
+\end{equation}
+Daí saem quatro conclusões.
+\begin{enumerate}
+  \item \textbf{Mesmos polos de malha fechada.} O denominador $1+C_{PID}G$ é o mesmo nas duas
+  arquiteturas. A estabilidade, o lugar das raízes e as respostas a distúrbio e ruído
+  ($Y/D$, $Y/N$, $U/D$ e $U/N$) não mudam.
+  \item \textbf{Zeros diferentes em $Y/R$.} Com $\Delta(s)$ o polinômio característico da Parte
+  IV:
+  \begin{equation}
+    \left.\frac{Y}{R}\right|_{PID} = \frac{(K/T)(K_p/T_I)\,Q(s)}{\Delta(s)},\qquad
+    \left.\frac{Y}{R}\right|_{PI\text{-}D} = \frac{(K/T)(K_p/T_I)\,(T_Is+1)(s+N)}{\Delta(s)},
+  \end{equation}
+  em que $Q(s) = T_I(1+T_DN)s^2+(T_IN+1)s+N$. O PI-D-real troca os zeros do PID pelos zeros em
+  $-1/T_I$ e $-N$. Nos dois casos, o ganho DC é unitário.
+  \item \textbf{Sem chute derivativo.} Pelo Teorema do Valor Inicial, o salto de $u$ num degrau
+  $\Delta r$ é $C(\infty)\Delta r$:
+  \begin{equation}
+    \Delta u(0^+)\big|_{PID} = K_p(1+T_DN)\,\Delta r,\qquad
+    \Delta u(0^+)\big|_{PI\text{-}D} = K_p\,\Delta r .
+  \end{equation}
+  É exatamente o ``salto do valor de referência'' que o enunciado quer evitar: no PI-D, o degrau
+  de $r$ não passa pelo derivador.
+  \item \textbf{Ruído: o PI-D não ajuda, o filtro sim.} $U/N$ é idêntico nas duas arquiteturas.
+  Em alta frequência, $|U/N|\to K_p(1+T_DN)$. Sem o filtro, ou seja com $N\to\infty$, esse ganho
+  seria ilimitado. O que protege a ação de controle contra o ruído é o ``real'' do nome, não o
+  ``PI-D''.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{fig2_derivador_ideal_real.png}
+\caption{Módulo do ramo derivativo: ideal ($T_Ds$) contra real ($T_DNs/(s+N)$), com
+$T_D=\SI{1.822}{ms}$ e $N=\SI{200}{rad/s}$.}
+\label{fig:bode}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Exemplo numérico com os parâmetros do IV.d}
+
+Usamos os mesmos parâmetros do PID-real projetado no IV.d, como o item V.b pede: $K_p = 13{,}4557$,
+$T_I = \SI{15.094}{ms}$, $T_D = \SI{1.822}{ms}$ e $N=\SI{200}{rad/s}$. O script confirma
+numericamente que os polos de malha fechada são idênticos.
+
+\begin{table}[H]
+\centering
+\caption{PID-real contra PI-D-real com os mesmos parâmetros (degrau de 2\,V para 3\,V, sem
+ruído).}
+\begin{tabular}{lcc}
+\toprule
+ & \textbf{PID-real (IV.d)} & \textbf{PI-D-real} \\
+\midrule
+Polos de MF               & $-68{,}6\pm j54{,}4$;\ $-343{,}3$ & os mesmos \\
+Zeros de $Y/R$            & $-97{,}6\pm j13{,}8$ & $-66{,}3$ e $-200$ \\
+Salto de $u$ [V/V]        & $K_p(1+T_DN) = 18{,}36$ & $K_p = 13{,}46$ \\
+$u_{\max}$ no degrau [V]  & 19,65 & 14,75 \\
+$M_p$                     & 10,0\,\% & 13,3\,\% \\
+$t_s$ (2\,\%) [ms]        & 50,0 & 54,6 \\
+$t_r$ (10--90\,\%) [ms]   & 7,3 & 8,9 \\
+Desvio por $d=-0{,}5$ [V] & $-0{,}023$ & $-0{,}023$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Com os mesmos ganhos, o PI-D-real precisa de bem menos ação de controle no degrau. Porém, ele tem
+um sobressinal um pouco maior. O motivo é o zero em $-1/T_I = -66{,}3$, mais próximo dos polos
+dominantes ($-68{,}6\pm j54{,}4$) do que os zeros do PID (Figura~\ref{fig:pz}). Para manter
+$M_p=10\,\%$ e $t_s=\SI{50}{ms}$ exatos, os parâmetros teriam de ser reajustados. A comparação
+detalhada é o objeto do V.b.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{fig3_polos_zeros.png}
+\caption{Polos e zeros de $Y/R$: os polos são comuns às duas arquiteturas, só os zeros mudam.}
+\label{fig:pz}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Simulação}
+
+A malha da Figura~\ref{fig:malha} foi simulada no Scilab com \texttt{ode}, sem ruído ($n=0$) e no
+mesmo cenário da Parte IV: degrau de 2\,V para 3\,V em $t=\SI{1}{s}$, $d=-0{,}5$ em
+$t=\SI{4}{s}$ e saturador $[0,20]\,\si{V}$. Os estados são:
+\begin{itemize}
+  \item $y$;
+  \item $x_I$, a saída de $1/(T_Is)$, antes de $K_p$;
+  \item $x_D$, o integrador do filtro D.
+\end{itemize}
+O equilíbrio inicial difere do PID-real em dois pontos:
+\begin{itemize}
+  \item $x_{I0} = u_0/K_p = r_0/(KK_p)$, porque $K_p$ vem depois do integrador;
+  \item $x_{D0} = T_Dy_0$, e não 0, porque o ramo D recebe a saída, constante e igual a
+        \SI{2}{V}, e não o erro.
+\end{itemize}
+A resposta simulada coincide com a função de transferência linear: a diferença máxima é de
+$1{,}4\cdot10^{-5}$\,V. O saturador não atua.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig1_resposta_PI_D_real.png}
+\caption{PI-D-real: referência e saída (topo), ação de controle (meio) e distúrbio (base).}
+\label{fig:resp}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item O PI-D-real é a Figura~2 com o derivador ideal $T_Ds$ trocado pelo ramo D da Figura~1,
+        que implementa $T_DNs/(s+N)$ sobre a saída medida.
+  \item A lei de controle é $U = C_{PI}R - C_{PID}Y_m$: a realimentação é o próprio PID-real, e a
+        referência passa só pela parte PI.
+  \item Por isso, polos, rejeição de distúrbio e sensibilidade ao ruído são iguais aos do PID-real.
+        Muda apenas a resposta à referência: some o chute derivativo, e $u$ salta $K_p\Delta r$ em
+        vez de $K_p(1+T_DN)\Delta r$.
+  \item Com os parâmetros do IV.d, o pico de $u$ cai de \SI{19.65}{V} para \SI{14.75}{V}, mas o
+        sobressinal sobe de 10\,\% para 13,3\,\% por causa do zero em $-1/T_I$.
+\end{itemize}
+
+\end{document}

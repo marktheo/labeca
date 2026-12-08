@@ -1,0 +1,222 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte V.b}\\[2pt]
+\large Comparação entre PI-D-real e PID-real sem ruído e sem distúrbio}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{V.b)} Considerando que não há ruído de medição ($N(s)=0$) nem distúrbios ($D(s)=0$) e
+usando os mesmos parâmetros do controlador PID, compare a saída do sistema e esforço de controle
+entre as arquiteturas PI-D-real e PID-real.
+\end{quote}
+
+A planta é $G(s) = K/(Ts+1)$, com $K=\SI{1.55}{V/V}$ e $T=\SI{0.105}{s}$. Os parâmetros são os
+do PID-real projetado no IV.d:
+\begin{equation}
+  K_p = 13{,}4557,\qquad T_I = \SI{15.094}{ms},\qquad T_D = \SI{1.822}{ms},\qquad
+  N = \SI{200}{rad/s}.
+\end{equation}
+
+% ---------------------------------------------------------------------
+\section{O que se espera pela teoria}
+
+No V.a, mostramos que as duas arquiteturas se escrevem como
+\begin{equation}
+  \text{PID-real: } U = C_{PID}\,(R - Y),\qquad
+  \text{PI-D-real: } U = C_{PI}\,R - C_{PID}\,Y,
+\end{equation}
+com $C_{PI} = K_p\bigl(1+\tfrac{1}{T_Is}\bigr)$ e
+$C_{PID} = K_p\bigl(1+\tfrac{1}{T_Is}+\tfrac{T_DNs}{s+N}\bigr)$.
+
+Com $n = d = 0$, a referência é a única excitação. A realimentação é a mesma, então os polos de
+malha fechada também são: $-68{,}6\pm j54{,}4$ e $-343{,}3$. As diferenças estão somente nos
+numeradores de $Y/R$ e $U/R$:
+\begin{equation}
+  \left.\frac{Y}{R}\right|_{PID} \propto Q(s) = T_I(1+T_DN)s^2+(T_IN+1)s+N,
+  \qquad
+  \left.\frac{Y}{R}\right|_{PI\text{-}D} \propto (T_Is+1)(s+N).
+\end{equation}
+Isso permite três previsões:
+\begin{itemize}
+  \item \textbf{Esforço.} Em alta frequência, $|U/R|$ tende a $K_p(1+T_DN) = 18{,}36$ no PID-real
+        e a $K_p = 13{,}46$ no PI-D-real. Esses valores são também os saltos de $u$ por volt de
+        degrau. Espera-se, portanto, um salto de $u$ cerca de 27\,\% menor no PI-D-real. O pico cai um pouco
+        menos, porque inclui os \SI{1.29}{V} de equilíbrio.
+  \item \textbf{Saída.} Os zeros do PID ficam em $-97{,}6\pm j13{,}8$. Os do PI-D-real ficam em
+        $-1/T_I = -66{,}3$ e $-N=-200$. O zero em $-66{,}3$ está mais perto dos polos dominantes,
+        cuja parte real é $-68{,}6$, e por isso pesa mais na resposta. Ao mesmo tempo, sem o
+        empurrão inicial do derivativo, a subida é mais lenta. O resultado esperado é uma subida
+        mais lenta e um pico mais alto.
+  \item \textbf{Regime.} O regime é igual nas duas: $y_\infty = r$ e $u_\infty = r/K$.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Simulação}
+
+As duas malhas não lineares, com saturador $[0,20]\,\si{V}$, foram simuladas no Scilab com
+\texttt{ode}. Ambas partem do equilíbrio em $r=\SI{2}{V}$, e o degrau para \SI{3}{V} ocorre em
+$t=\SI{1}{s}$. Foram feitas duas simulações:
+\begin{itemize}
+  \item uma visão geral de 0 a \SI{2}{s};
+  \item uma simulação fina do degrau, com passo de \SI{1}{\micro s}, usada para as métricas.
+\end{itemize}
+As duas coincidem com as funções de transferência lineares, com diferença máxima de
+$5\cdot10^{-5}$\,V. O saturador não atua em nenhuma delas.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig1_visao_geral.png}
+\caption{Visão geral: saídas (topo) e ações de controle (base) das duas arquiteturas.}
+\label{fig:geral}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig2_detalhe_degrau.png}
+\caption{Detalhe dos 100\,ms após o degrau: saída com a faixa de $\pm2\,\%$ (topo) e ação de
+controle (base).}
+\label{fig:det}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Comparação}
+
+\begin{table}[H]
+\centering
+\caption{Saída e esforço de controle no degrau de 2\,V para 3\,V ($n=d=0$, mesmos parâmetros).}
+\begin{tabular}{lcc}
+\toprule
+ & \textbf{PID-real} & \textbf{PI-D-real} \\
+\midrule
+\multicolumn{3}{l}{\emph{Saída}} \\
+Sobressinal $M_p$                       & \textbf{10,0\,\%} & 13,3\,\% \\
+Tempo de pico $t_p$ [ms]                & 22,5 & 24,5 \\
+Tempo de subida $t_r$ (10--90\,\%) [ms] & \textbf{7,3} & 8,9 \\
+Tempo de acomodação $t_s$ (2\,\%) [ms]  & \textbf{50,0} & 54,6 \\
+IAE [\si{V.s}]                          & \textbf{0,0061} & 0,0079 \\
+ISE [\si{V^2.s}]                        & \textbf{0,0020} & 0,0028 \\
+\midrule
+\multicolumn{3}{l}{\emph{Esforço de controle}} \\
+Salto de $u$ no degrau [V]              & 18,36 & \textbf{13,46} \\
+$u_{\max}$ [V]                          & 19,65 & \textbf{14,75} \\
+$\int (u-u_\infty)^2\,dt$ [\si{V^2.s}]  & 0,602 & \textbf{0,459} \\
+Variação total $\sum|\Delta u|$ [V]     & 36,5 & \textbf{26,8} \\
+$|U/R|$ em alta frequência [dB]         & 25,3 & \textbf{22,6} \\
+\midrule
+Erro em regime / $u_\infty$ [V]         & 0 / 1,935 & 0 / 1,935 \\
+\bottomrule
+\end{tabular}
+\label{tab:comp}
+\end{table}
+
+\subsection{Saída}
+
+O PID-real cumpre as metas do IV.d, para as quais foi projetado: $M_p=10\,\%$ e
+$t_s=\SI{50}{ms}$. Com os mesmos ganhos, o PI-D-real:
+\begin{itemize}
+  \item sobe mais devagar: $t_r$ é 22\,\% maior;
+  \item ultrapassa mais a referência: $M_p = 13{,}3\,\%$;
+  \item acomoda \SI{4.6}{ms} depois.
+\end{itemize}
+O IAE e o ISE também são maiores. As duas respostas convergem para \SI{3}{V} sem erro, graças à
+ação integral, que é a mesma nas duas.
+
+O sobressinal maior pode parecer contraintuitivo, já que o PI-D é ``mais suave''. A explicação
+está no zero em $-1/T_I=-66{,}3$, praticamente sob o par dominante $-68{,}6\pm j54{,}4$. Ele
+reforça o modo oscilatório na resposta à referência. No PID-real, os zeros ficam mais à esquerda
+($-97{,}6$), e o derivativo sobre o erro dá um empurrão inicial que faz $y$ chegar perto de
+\SI{3}{V} mais cedo e com menos ``sobra'' de ação integral acumulada.
+
+\subsection{Esforço de controle}
+
+O PI-D-real é claramente mais econômico:
+\begin{itemize}
+  \item o pico de $u$ cai 25\,\%, de \SI{19.65}{V} para \SI{14.75}{V};
+  \item a energia do esforço, $\int(u-u_\infty)^2dt$, cai 24\,\%;
+  \item a variação total de $u$ cai 26\,\%.
+\end{itemize}
+Isso importa diretamente para o PWM de \SI{20}{V}: o PID-real opera a apenas \SI{0.35}{V} do
+limite, enquanto o PI-D-real tem folga de mais de \SI{5}{V}. Com um degrau um pouco maior que
+\SI{1}{V}, o PID-real já saturaria, e o PI-D-real não.
+
+\subsection{De onde vem a diferença: parcelas de $u$}
+
+A Figura~\ref{fig:parc} decompõe $u$ nas parcelas P, I e D. As parcelas P ($K_pe$) e I são
+parecidas nas duas arquiteturas. A parcela I acumula um pouco mais no PI-D-real, porque o erro
+demora mais a cair, e isso alimenta o sobressinal maior. A diferença decisiva está na parcela D:
+\begin{itemize}
+  \item no \textbf{PID-real}, o ramo D derivava o \emph{erro}. No instante do degrau, ele dá um
+        chute de $K_pT_DN\cdot\Delta r = \SI{4.90}{V}$, somado aos \SI{13.46}{V} da parcela P;
+  \item no \textbf{PI-D-real}, o ramo D deriva a \emph{saída}, que é contínua. A parcela D começa
+        em zero e, enquanto $y$ sobe, fica \emph{negativa}, com mínimo de \SI{-1.84}{V} em
+        \SI{5.5}{ms}. Ela funciona como um freio: amortece a subida em vez de acelerá-la.
+\end{itemize}
+É exatamente o que o enunciado motiva: ``evitar o salto do valor de referência''. A ação
+derivativa continua presente para amortecer a planta, mas não reage às mudanças bruscas de $r$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig3_parcelas_u.png}
+\caption{Parcelas P, I e D da ação de controle: PID-real (topo) e PI-D-real (base).}
+\label{fig:parc}
+\end{figure}
+
+\subsection{Visão em frequência}
+
+Na Figura~\ref{fig:freq}, $|Y/R|$ é praticamente igual nas duas até cerca de \SI{100}{rad/s}, que
+é a banda útil. Acima disso, as duas caem \SI{20}{dB/década}, porque ambas têm três polos e dois
+zeros. Porém, o PI-D-real fica \SI{2.7}{dB} abaixo, porque o coeficiente de maior grau do seu
+numerador é $(1+T_DN)$ vezes menor. Em $|U/R|$, as duas coincidem em baixa frequência, onde o ganho DC é $1/K$. Em alta
+frequência, a diferença é de $20\log_{10}(1+T_DN) = \SI{2.7}{dB}$. Ela corresponde exatamente ao
+termo derivativo que o PI-D-real retira do caminho da referência.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig4_resposta_frequencia.png}
+\caption{Módulo de $Y/R$ (topo) e de $U/R$ (base) para as duas arquiteturas.}
+\label{fig:freq}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item Sem ruído e sem distúrbio, as duas arquiteturas diferem só na resposta à referência. A
+        estabilidade e os polos de malha fechada são os mesmos.
+  \item O PI-D-real elimina o chute derivativo. O salto de $u$ cai de $K_p(1+T_DN)$ para $K_p$, e
+        o esforço de controle cai cerca de 25\,\% em pico, energia e variação total, deixando boa
+        folga em relação ao limite de \SI{20}{V}.
+  \item Em troca, com os mesmos parâmetros, a saída fica um pouco pior: $M_p$ de 10\,\% para
+        13,3\,\% e $t_s$ de \SI{50.0}{ms} para \SI{54.6}{ms}. A causa é o zero em $-1/T_I$ muito
+        próximo do par dominante. O PI-D-real deixa, portanto, de cumprir exatamente as metas
+        do IV.d. Para cumpri-las com essa arquitetura, seria preciso reajustar os parâmetros, por
+        exemplo pelo mesmo procedimento numérico do IV.d.
+  \item Em resumo, o PI-D-real troca um pouco de desempenho na resposta ao degrau por um esforço
+        de controle menor e mais suave. É uma troca vantajosa quando o atuador está perto do
+        limite, como aqui.
+\end{itemize}
+
+\end{document}

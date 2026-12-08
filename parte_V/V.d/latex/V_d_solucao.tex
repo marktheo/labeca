@@ -1,0 +1,255 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.}}
+
+\graphicspath{{../figuras/}}
+
+\title{\textbf{COE482 -- Parte V.d}\\[2pt]
+\large Filtro passa-baixa de primeira ordem na realimentação}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2cm}
+
+% ---------------------------------------------------------------------
+\section{Enunciado}
+
+\begin{quote}
+\textbf{V.d)} Por fim, projete um filtro passa-baixa de primeira ordem e o adicione à
+realimentação do sistema. Compare a ação de controle e a saída do sistema da simulação
+\textbf{V.c} e \textbf{V.d}.
+\end{quote}
+
+O cenário é o do V.c:
+\begin{itemize}
+  \item arquiteturas PID-real e PI-D-real, com os parâmetros do IV.d: $K_p = 13{,}4557$,
+        $T_I = \SI{15.094}{ms}$, $T_D = \SI{1.822}{ms}$ e $N = \SI{200}{rad/s}$;
+  \item ruído de medição gaussiano, com $\sigma_n=\SI{0.03}{V}$, retido a cada \SI{1}{ms}. É a
+        mesma realização do V.c;
+  \item distúrbio $d=-0{,}5$ em $t=\SI{4}{s}$ e saturador $[0,20]\,\si{V}$;
+  \item planta $G(s) = K/(Ts+1)$, com $K=\SI{1.55}{V/V}$ e $T=\SI{0.105}{s}$.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{O filtro na malha}
+
+O filtro passa-baixa de primeira ordem
+\begin{equation}
+  F(s) = \frac{\omega_f}{s+\omega_f} = \frac{1}{\tau_f s+1}
+\end{equation}
+é posto na realimentação, entre a medição ruidosa $Y_m = Y + N$ e o controlador:
+\begin{equation}
+  \text{PID-real: } U = C_{PID}\,(R - F\,Y_m),\qquad
+  \text{PI-D-real: } U = C_{PI}\,R - C_{PID}\,F\,Y_m .
+\end{equation}
+No PI-D-real, tanto o erro quanto o ramo derivativo recebem a medição filtrada. Daí:
+\begin{equation}
+  \frac{U}{N} = \frac{-C_{PID}F}{1+C_{PID}GF},\qquad
+  \frac{Y}{D} = \frac{G}{1+C_{PID}GF},\qquad
+  1 + C_{PID}(s)\,G(s)\,F(s) = 0 .
+  \label{eq:tf}
+\end{equation}
+Duas consequências importam aqui:
+\begin{itemize}
+  \item \textbf{O filtro faz parte da malha.} O polo $-\omega_f$ entra na equação característica,
+        que passa a ser de quarta ordem, e atrasa a fase da malha. Ele não é só um tratamento do
+        sinal medido.
+  \item \textbf{O regime não muda.} Como $F(0)=1$, o ganho DC continua unitário, e o erro em
+        regime ao degrau e ao distúrbio continua nulo.
+\end{itemize}
+Em alta frequência, $|U/N|$ deixa de saturar em $K_p(1+T_DN) = 18{,}4$ e passa a cair
+\SI{20}{dB/década} acima de $\omega_f$.
+
+% ---------------------------------------------------------------------
+\section{Projeto: escolha de $\omega_f$}
+
+O corte $\omega_f$ envolve uma troca:
+\begin{itemize}
+  \item $\omega_f$ \textbf{menor} atenua mais ruído;
+  \item mas também tira mais margem de fase e aumenta o sobressinal.
+\end{itemize}
+Sem filtro, a malha $L=C_{PID}G$ cruza 0\,dB em $\omega_c = \SI{242}{rad/s}$, com margem de fase
+de \ang{87.8}. Fizemos uma varredura de $\omega_f$ para medir essa troca (Tabela~\ref{tab:var} e
+Figura~\ref{fig:comp}). A flutuação de $u$ por ruído foi obtida numa simulação de \SI{2}{s} em
+regime, com o mesmo ruído.
+
+\begin{table}[H]
+\centering
+\caption{Varredura do corte do filtro. O $M_p$ do PI-D-real aparece entre parênteses.}
+\begin{tabular}{rccccc}
+\toprule
+$\omega_f$ [rad/s] & MF [°] & $M_p$ & $t_s$ [ms] & RMS de $u$ [V] & Variação total de $u$ [V/s] \\
+\midrule
+sem filtro & 87,8 & 10,0\,\% (13,4\,\%) & 50,0 & 0,509 & 707 \\
+3000 & 83,2 & 10,3\,\% (13,7\,\%) & 49,1 & 0,439 & 561 \\
+2000 & 80,9 & 10,5\,\% (13,8\,\%) & 48,6 & 0,405 & 502 \\
+\textbf{1000} & \textbf{74,3} & \textbf{11,1\,\% (14,4\,\%)} & \textbf{47,1} & \textbf{0,331} & \textbf{343} \\
+700  & 69,1 & 11,8\,\% (15,1\,\%) & 45,8 & 0,289 & 262 \\
+500  & 63,1 & 15,3\,\% (16,1\,\%) & 43,9 & 0,251 & 198 \\
+300  & 52,0 & 32,8\,\% (28,4\,\%) & 39,2 & 0,198 & 125 \\
+\bottomrule
+\end{tabular}
+\label{tab:var}
+\end{table}
+
+\paragraph{Critério.} Adotamos a regra prática de pôr o polo do filtro algumas vezes acima da
+frequência de cruzamento, aqui $\omega_f\approx 4\,\omega_c$:
+\begin{equation}
+  \boxed{\omega_f = \SI{1000}{rad/s}}\qquad(\tau_f = \SI{1}{ms},\ f_c \approx \SI{159}{Hz}).
+\end{equation}
+Esse corte custa \ang{13.5} de margem de fase. O sobressinal do PID-real passa de 10\,\% para
+11,1\,\%, ainda próximo da especificação do IV.d, e o $t_s$ continua abaixo de \SI{50}{ms}. Em
+troca, a flutuação de $u$ cai 35\,\% e a variação total cai cerca de 50\,\%. Abaixo de
+\SI{700}{rad/s}, o sobressinal cresce rapidamente: 15\,\% em 500 e 33\,\% em
+\SI{300}{rad/s}.
+
+Os polos de malha fechada passam de $-68{,}6\pm j54{,}4$ e $-343$ para $-71{,}6\pm j55{,}3$ e
+$-533\pm j193$. O par dominante quase não se move: o filtro interage sobretudo com o polo rápido.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{fig1_compromisso_filtro.png}
+\caption{Compromisso do corte do filtro: sobressinal (topo) e flutuação de $u$ por ruído (base).}
+\label{fig:comp}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Simulação: V.c $\times$ V.d}
+
+As quatro simulações (duas arquiteturas, sem e com filtro) usam o mesmo RK4 de passo fixo do
+V.c. O filtro acrescenta o estado $\dot x_f = \omega_f(y+n-x_f)$, com $x_f(0)=y_0$, ou seja, o
+filtro começa em equilíbrio. O ruído é o mesmo do V.c, então a comparação é ponto a ponto.
+
+\begin{table}[H]
+\centering
+\caption{Comparação V.c (sem filtro) $\times$ V.d (com filtro, $\omega_f=\SI{1000}{rad/s}$).
+Onde há um só valor, ele vale para as duas arquiteturas.}
+\begin{tabular}{lcc}
+\toprule
+ & \textbf{V.c} & \textbf{V.d} \\
+\midrule
+\multicolumn{3}{l}{\emph{Ação de controle}} \\
+RMS da flutuação de $u$ em regime        & \SI{0.530}{V} & \textbf{\SI{0.334}{V}} ($-37\,\%$) \\
+Pico a pico de $u$ em regime             & \SI{4.04}{V}  & \textbf{\SI{2.76}{V}} \\
+Variação total de $u$                    & \SI{757}{V/s} & \textbf{\SI{360}{V/s}} ($-52\,\%$) \\
+Tempo com $u$ saturado em \SI{0}{V}      & 0,12\,\% & \textbf{0} \\
+Pico de $u$ no degrau, PID / PI-D [V]    & 19,45 / 14,55 & 19,83 / 14,98 \\
+$u$ médio após o distúrbio               & \SI{2.435}{V} & \SI{2.435}{V} \\
+\midrule
+\multicolumn{3}{l}{\emph{Saída}} \\
+$M_p$ / $t_s$ PID-real (sem ruído)       & 10,0\,\% / \SI{50.0}{ms} & 11,1\,\% / \SI{47.1}{ms} \\
+$M_p$ / $t_s$ PI-D-real (sem ruído)      & 13,4\,\% / \SI{54.7}{ms} & 14,4\,\% / \SI{52.0}{ms} \\
+Afundamento por $d$ (linear)             & \SI{-0.0230}{V} & \SI{-0.0248}{V} \\
+RMS da flutuação de $y$ em regime        & \SI{0.0106}{V} & \SI{0.0110}{V} \\
+Erro em regime                           & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\label{tab:cd}
+\end{table}
+
+\subsection{Ação de controle}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig2_u_Vc_x_Vd.png}
+\caption{Ação de controle sem filtro (V.c) e com filtro (V.d): PID-real (topo) e PI-D-real
+(base).}
+\label{fig:u}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{fig3_zoom_regime.png}
+\caption{Janela de \SI{50}{ms} em regime: sem filtro, $u$ dá um degrau a cada troca do ruído;
+com filtro, $u$ é contínuo.}
+\label{fig:zoom}
+\end{figure}
+
+O filtro estreita a faixa de ruído de $u$: o pico a pico cai de \SI{4.0}{V} para \SI{2.8}{V} e o
+RMS cai 37\,\%. O efeito mais visível está na forma do sinal (Figura~\ref{fig:zoom}):
+\begin{itemize}
+  \item sem filtro, cada troca do ruído retido aparece em $u$ multiplicada por
+        $K_p(1+T_DN)=18{,}4$, como um degrau;
+  \item com filtro, $u$ é contínuo, e a variação total cai pela metade. Para o PWM e o motor,
+        isso significa menos esforço de alta frequência.
+\end{itemize}
+Antes do degrau, $u$ médio é de apenas \SI{1.29}{V}, e a flutuação menor deixa de levar $u$ a
+\SI{0}{V}: o saturador inferior não atua mais.
+
+\paragraph{Por que a redução não é maior.} A Figura~\ref{fig:freq} mostra que $|U/N|$ já passa
+de cerca de \SI{17}{dB} acima de \SI{100}{rad/s}. Um filtro de primeira ordem em
+\SI{1000}{rad/s} só atenua acima disso, e ainda cria uma pequena ressonância perto de
+\SI{500}{rad/s}, onde reduz a margem de fase. A parte do ruído entre 100 e \SI{1000}{rad/s}
+continua chegando a $u$. Para atenuar mais, seria preciso um corte mais baixo, que degrada a
+resposta (Tabela~\ref{tab:var}), ou reprojetar o controlador já com o filtro na malha, por exemplo
+com $N$ menor.
+
+O valor médio de $u$ não muda: o integrador compensa o distúrbio igualmente, e $u$ sobe
+\SI{0.5}{V}. O pico no degrau aumenta um pouco, cerca de \SI{0.4}{V}, porque a medição filtrada
+atrasa a percepção da subida de $y$.
+
+\subsection{Saída}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{fig4_saida_Vc_x_Vd.png}
+\caption{Saída: degrau no PID-real e no PI-D-real (topo), efeito do distúrbio sem ruído e ruído
+na saída real em regime (base).}
+\label{fig:y}
+\end{figure}
+
+A saída quase não muda (Figura~\ref{fig:y}):
+\begin{itemize}
+  \item o sobressinal sobe cerca de 1 ponto percentual nas duas arquiteturas;
+  \item o $t_s$ cai cerca de \SI{3}{ms}, porque o par dominante fica um pouco mais rápido;
+  \item o afundamento pelo distúrbio aumenta 8\,\%, porque a malha reage à medição atrasada;
+  \item a flutuação da saída real sobe ligeiramente, de \SI{0.0106}{V} para \SI{0.0110}{V},
+        pela pequena ressonância de $|Y/N|$.
+\end{itemize}
+Ou seja, o filtro \emph{não melhora} a saída. O ruído em $y$ nunca foi o problema, porque a
+malha já o atenuava. O ganho está todo na ação de controle, que era o que o ruído degradava.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{fig5_frequencia.png}
+\caption{$|U/N(j\omega)|$ e $|Y/R(j\omega)|$ do PID-real, sem e com o filtro.}
+\label{fig:freq}
+\end{figure}
+
+\subsection{PID-real $\times$ PI-D-real}
+
+Como no V.c, as funções \eqref{eq:tf} são iguais nas duas arquiteturas. O filtro beneficia as
+duas exatamente da mesma forma, com os mesmos números de ruído e distúrbio. A diferença entre
+elas continua restrita à resposta à referência: o PI-D-real tem pico de $u$ menor no degrau
+(\SI{15.0}{V} contra \SI{19.8}{V}) e um sobressinal um pouco maior.
+
+% ---------------------------------------------------------------------
+\section{Conclusões}
+
+\begin{itemize}
+  \item O filtro projetado é $F(s)=1000/(s+1000)$, com $\tau_f=\SI{1}{ms}$, cerca de
+        $4\,\omega_c$. Ele custa \ang{13.5} de margem de fase e mantém a resposta ao degrau
+        próxima da especificação do IV.d: $M_p=11{,}1\,\%$ e $t_s=\SI{47}{ms}$ no PID-real.
+  \item Na ação de controle, o RMS da flutuação por ruído cai 37\,\%, a variação total cai
+        52\,\%, $u$ deixa de ter degraus a cada troca do ruído e a saturação em \SI{0}{V}
+        desaparece.
+  \item Na saída, o efeito é pequeno e levemente desfavorável: um pouco mais de sobressinal,
+        afundamento pelo distúrbio e ruído residual. O erro em regime continua nulo.
+  \item O filtro é uma troca entre suavidade da ação de controle e desempenho da malha. Um corte
+        mais baixo reduziria mais o ruído, mas exigiria reprojetar o PID com o filtro incluído.
+\end{itemize}
+
+\end{document}
